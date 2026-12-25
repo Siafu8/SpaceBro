@@ -1,0 +1,6 @@
+_draft/
+exe/
+web/
+*.o
+*.exe
+shot.ps1
