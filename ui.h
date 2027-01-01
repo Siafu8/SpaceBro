@@ -1,5 +1,5 @@
-// Общий слой для всех программ. Сами программы не знают, где запущены:
-// win32.cpp рисует через Direct2D, wasm.cpp через canvas в браузере.
+// Общий слой: программа не знает, чем её рисуют. win32.cpp рисует через Direct2D,
+// проверки окна подставляют свой слой и следят, что на экран не попадает мусор.
 #pragma once
 
 typedef unsigned char u8;
@@ -18,20 +18,24 @@ struct Rect {
 };
 
 struct Input {
-    float x, y, wheel;             // мышь или палец
+    float x, y, wheel;
     bool down, pressed, released;  // держат, только нажали, только отпустили
-    float dt;                      // секунды с прошлого кадра
+    bool twice;                    // это второй щелчок подряд
+    bool menu;                     // щёлкнули правой кнопкой
+    bool ctrl;
+    float dt, now;                 // секунды с прошлого кадра и с запуска
     int key;                       // клавиша этого кадра, см. ниже
-    char typed[32];                // что напечатали, UTF-8
+    char typed[160];               // что напечатали или вставили, UTF-8
 };
-enum Key { KEY_BACK = 8, KEY_ENTER = 13, KEY_ESC = 27, KEY_UP = 38, KEY_DOWN = 40, KEY_DEL = 46, KEY_F5 = 116, KEY_FIND = 1000 };
+enum Key { KEY_BACK = 8, KEY_ENTER = 13, KEY_ESC = 27, KEY_SPACE = 32, KEY_PGUP = 33, KEY_PGDN, KEY_END, KEY_HOME, KEY_LEFT = 37, KEY_UP = 38, KEY_RIGHT = 39, KEY_DOWN = 40, KEY_DEL = 46, KEY_F5 = 116,
+           KEY_FIND = 1000, KEY_PAST, KEY_NEXT, KEY_MORE, KEY_LESS, KEY_COPY, KEY_MENU, KEY_SAVE };  // поиск, назад, вперёд, подробнее, проще, скопировать путь, меню, сохранить список
 
 enum Align { LEFT, CENTER, RIGHT };
+enum Cursor { ARROW, HAND, BEAM };
 
 // То, что обязана уметь платформа.
 namespace gfx {
 void rect(Rect r, float radius, u32 color);
-void gradient(Rect r, float radius, u32 top, u32 bottom);
 void stroke(Rect r, float radius, float width, u32 color);
 void line(float x0, float y0, float x1, float y1, float width, u32 color);
 void text(const char* s, float x, float y, float size, int weight, u32 color, Align a = LEFT, float maxWidth = 0);
@@ -39,19 +43,25 @@ float width(const char* s, float size, int weight);
 void image(const u32* pixels, int w, int h, Rect to, bool smooth, u32 version = 0, float alpha = 1);  // version не изменилась: картинку можно не загружать заново
 void clip(Rect r);
 void unclip();
-float scale();  // сколько настоящих пикселей в одном логическом
-void scrolls(bool on);  // под пальцем есть что листать: страница сайта не должна уезжать
+float scale();          // сколько настоящих пикселей в одном логическом
+void cursor(Cursor c);  // на этот кадр
 }
 
 // То, что обязана уметь программа.
 extern const char* const APP_TITLE;
+void app_load();              // до появления окна: прочитать настройки
 void app_init();
 void app_frame(const Input& in, float w, float h);
-inline bool lazy = false;     // программа просит рисовать только по делу
-inline bool repaint = false;  // и сейчас ей нужен ещё один кадр
+void app_drop(const char* path);  // на окно бросили папку
+bool app_close();             // окно закрывают. false: ещё рано
+inline bool repaint = false;  // программе нужен ещё один кадр, иначе окно спит
+inline float nap = 0;         // или кадр через столько секунд
+inline void (*later)() = nullptr;  // выполнить после кадра: чужие окна и меню внутри кадра открывать нельзя
 inline bool calm = false;     // человек попросил систему не двигать картинку
+inline bool disksMoved = false;  // подключили или вынули диск
+inline int place[5] = {};     // где было окно: слева, сверху, ширина, высота, развёрнуто ли
 
-// Мелочи без стандартной библиотеки: так браузерная сборка остаётся крошечной.
+// Мелочи без стандартной библиотеки.
 template <class T> T min(T a, T b) { return a < b ? a : b; }
 template <class T> T max(T a, T b) { return a > b ? a : b; }
 template <class T> T clamp(T v, T lo, T hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -62,27 +72,32 @@ inline float ease(float t) { t = clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t);
 inline u32& seed() { static u32 s = 2463534242u; return s; }
 inline u32 rnd() { u32& s = seed(); s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
 inline int rnd(int n) { return (int)(rnd() % (u32)n); }
-inline bool chance(int percent) { return rnd(100) < percent; }
 
 inline int len(const char* s) { int n = 0; while (s[n]) n++; return n; }
 
 // Строка фиксированного размера: не выделяет память и не умеет выйти за край.
+// Копируется только занятая часть, а буква UTF-8 никогда не рвётся пополам.
 template <int N> struct Str {
     char s[N]; int n;
     Str() : n(0) { s[0] = 0; }
     Str(const char* v) : n(0) { s[0] = 0; add(v); }
+    Str(const Str& o) : n(o.n) { for (int i = 0; i <= n; i++) s[i] = o.s[i]; }
+    Str& operator=(const Str& o) { n = o.n; for (int i = 0; i <= n; i++) s[i] = o.s[i]; return *this; }
     Str& add(char c) { if (n < N - 1) { s[n++] = c; s[n] = 0; } return *this; }
-    Str& add(const char* v) { while (*v && n < N - 1) s[n++] = *v++; s[n] = 0; return *this; }
-    Str& add(i64 v) { char b[24]; int k = 0; bool neg = v < 0; if (neg) v = -v; do b[k++] = (char)('0' + v % 10); while (v /= 10); if (neg) add('-'); while (k) add(b[--k]); return *this; }
+    Str& add(const char* v) {
+        while (*v && n < N - 1) s[n++] = *v++;
+        if (*v) { while (n > 0 && ((u8)*v & 0xc0) == 0x80 && ((u8)s[n - 1] & 0xc0) == 0x80) n--; if (n > 0 && ((u8)*v & 0xc0) == 0x80) n--; }
+        s[n] = 0; return *this;
+    }
+    Str& add(i64 v) { char b[24]; int k = 0; const bool neg = v < 0; u64 u = neg ? 0 - (u64)v : (u64)v; do b[k++] = (char)('0' + u % 10); while (u /= 10); if (neg) add('-'); while (k) add(b[--k]); return *this; }
     void clear() { n = 0; s[0] = 0; }
     void pop() { while (n > 0 && ((u8)s[--n] & 0xc0) == 0x80) {} s[n] = 0; }  // последняя буква целиком
     bool operator==(const Str& o) const { if (n != o.n) return false; for (int i = 0; i < n; i++) if (s[i] != o.s[i]) return false; return true; }
 };
 
-inline float mix8(float a, float b, float t) { return a + (b - a) * t; }
 inline u32 blend(u32 a, u32 b, float t) {
     u32 out = 0;
-    for (int shift = 0; shift < 32; shift += 8) out |= (u32)mix8((float)(a >> shift & 255), (float)(b >> shift & 255), t) << shift;
+    for (int shift = 0; shift < 32; shift += 8) out |= (u32)lerp((float)(a >> shift & 255), (float)(b >> shift & 255), t) << shift;
     return out;
 }
 
