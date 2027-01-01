@@ -2,6 +2,7 @@
 <h1 align="center">SpaceBro</h1>
 <p align="center">Shows where your disk space went and helps you get it back.<br />Windows 10 and 11. A single 0.45 MB file: no installer, no ads, no internet access.</p>
 <p align="center"><b>English</b> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
+<p align="center"><a href="https://github.com/Siafu8/SpaceBro/releases/latest/download/SpaceBro.exe"><b>Download SpaceBro.exe</b></a></p>
 
 ![Disk map](docs/en/map.webp)
 
@@ -32,6 +33,12 @@ A drive C with 1.24 million files and folders is scanned in 5 to 8 seconds. That
 **Live map.** While the window is open, the map follows the drive. Download a file and its tile grows by itself.
 
 There is also one map for all drives, a CSV list for Excel, and three languages: English, Ukrainian and Russian.
+
+## Download
+
+Take [SpaceBro.exe](https://github.com/Siafu8/SpaceBro/releases/latest/download/SpaceBro.exe) from the latest release and open it. There is nothing to install.
+
+The file has no paid signature, so Windows may show a warning on the first start. You can compare the SHA-256 sum with the one on the [release page](https://github.com/Siafu8/SpaceBro/releases/latest), or build the program yourself as described below.
 
 ## Getting your space back
 
@@ -66,7 +73,7 @@ You can also pass a folder right away: `SpaceBro.exe "D:\Games"`.
 
 ## Build it yourself
 
-There is no ready-made download yet. You need [MinGW-w64](https://www.mingw-w64.org/) with g++ 13 or newer and Git Bash. No other libraries.
+You need [MinGW-w64](https://www.mingw-w64.org/) with g++ 13 or newer and Git Bash. No other libraries.
 
 ```bash
 git clone https://github.com/Siafu8/SpaceBro.git

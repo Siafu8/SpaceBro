@@ -2,6 +2,7 @@
 <h1 align="center">SpaceBro</h1>
 <p align="center">Показує, куди поділося місце на диску, і допомагає його повернути.<br />Windows 10 і 11. Один файл на 0,45 МБ: без встановлення, реклами та інтернету.</p>
 <p align="center"><a href="README.md">English</a> · <b>Українська</b> · <a href="README.ru.md">Русский</a></p>
+<p align="center"><a href="https://github.com/Siafu8/SpaceBro/releases/latest/download/SpaceBro.exe"><b>Завантажити SpaceBro.exe</b></a></p>
 
 ![Карта диска](docs/uk/map.webp)
 
@@ -32,6 +33,12 @@
 **Жива карта.** Поки вікно відкрите, вона змінюється разом із диском. Завантажив файл, і плитка підросла сама.
 
 Ще є всі диски на одній карті, список у CSV для Excel і три мови: українська, російська, англійська.
+
+## Завантажити
+
+Візьми [SpaceBro.exe](https://github.com/Siafu8/SpaceBro/releases/latest/download/SpaceBro.exe) з останнього випуску та відкрий. Встановлювати нічого не треба.
+
+Платного підпису у файла немає, тому під час першого запуску Windows може показати попередження. Суму SHA-256 можна звірити на [сторінці випуску](https://github.com/Siafu8/SpaceBro/releases/latest) або зібрати програму самостійно, як описано нижче.
 
 ## Як повернути місце
 
@@ -66,7 +73,7 @@
 
 ## Зібрати самостійно
 
-Готового файлу для завантаження поки немає. Потрібні [MinGW-w64](https://www.mingw-w64.org/) з g++ 13 або новішим і Git Bash, інших бібліотек немає.
+Потрібні [MinGW-w64](https://www.mingw-w64.org/) з g++ 13 або новішим і Git Bash, інших бібліотек немає.
 
 ```bash
 git clone https://github.com/Siafu8/SpaceBro.git
