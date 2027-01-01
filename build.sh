@@ -1,24 +1,16 @@
 #!/bin/bash
-# bash build.sh            SpaceBro.exe для Windows и space.wasm для сайта
-# ONLY=web bash build.sh   только .wasm
-# ONLY=exe bash build.sh   только .exe
-# Свои пути: MINGW=папка с g++.exe, LLVM=папка с clang++.exe, который умеет wasm32, OUT=куда класть .wasm
+# bash build.sh            собирает exe/SpaceBro.exe
+# Свои пути: MINGW=папка с g++.exe, OUT=папка для exe
 cd "$(dirname "$0")"
-MINGW="${MINGW:-/c/Program Files/JetBrains/CLion 2024.3.5/bin/mingw/bin}"; LLVM="${LLVM:-/d/Android/ndk/27.1.12297006/toolchains/llvm/prebuilt/windows-x86_64/bin}"
-[ -d "$MINGW" ] && export PATH="$MINGW:$PATH"; [ -d ../siafu-site/assets ] && SITE=../siafu-site/assets/work/windows; OUT="${OUT:-${SITE:-web}}"
-APP="space.cpp space.tree.cpp space.map.cpp space.list.cpp space.demo.cpp"; web=
-if [ "$ONLY" != exe ]; then
-  CLANG="$LLVM/clang++.exe"; [ -f "$CLANG" ] || CLANG="$(command -v clang++)"
-  if [ -n "$CLANG" ]; then mkdir -p "$OUT"
-    "$CLANG" --target=wasm32 -std=c++20 -O2 -DWEB -Wall -Wextra -Wno-unused-function -nostdlib -fno-exceptions -fno-rtti -fno-threadsafe-statics -msimd128 -mbulk-memory \
-      -Wl,--no-entry -Wl,--export-memory -Wl,--strip-all -Wl,-z,stack-size=262144 $APP wasm.cpp -o "$OUT/space.wasm" & web=$!  # обе сборки идут одновременно
-  else echo "clang++ не найден, .wasm пропускаю"; fi
-fi
-if [ "$ONLY" != web ]; then
-  command -v g++ > /dev/null || { echo "Нужен g++ из MinGW-w64. Укажи папку: MINGW=/c/mingw64/bin bash build.sh"; exit 1; }
-  mkdir -p exe; windres icon.rc -o icon.o || exit 1
-  g++ -std=c++20 -Os -s -static -mwindows -municode -Wall -Wextra -Wno-unused-function -fno-exceptions -fno-rtti -ffunction-sections -Wl,--gc-sections \
-    $APP space.win.cpp win32.cpp icon.o -o exe/SpaceBro.exe -ld2d1 -ldwrite -ldwmapi -lole32 -lshell32 -luuid -ladvapi32 -lgdi32 || exit 1
-  echo "exe/SpaceBro.exe $(stat -c %s exe/SpaceBro.exe) байт"
-fi
-if [ -n "$web" ]; then wait $web || exit 1; echo "$OUT/space.wasm $(stat -c %s "$OUT/space.wasm") байт"; fi
+MINGW="${MINGW:-/c/Program Files/JetBrains/CLion 2024.3.5/bin/mingw/bin}"; [ -d "$MINGW" ] && export PATH="$MINGW:$PATH"
+command -v g++ > /dev/null || { echo "Нужен g++ из MinGW-w64. Укажи папку: MINGW=/c/mingw64/bin bash build.sh"; exit 1; }
+OUT="${OUT:-exe}"; mkdir -p "$OUT" .build; windres icon.rc -o .build/icon.o || exit 1
+FILES="space tree advice map list words demo win copies remove table"; fail=
+newest="$(ls -t *.h build.sh | head -1)"  # заголовок новее: собираем всё заново
+build() { local o=".build/${1%.cpp}.o"; [ -f "$o" ] && [ "$o" -nt "$1" ] && [ "$o" -nt "$newest" ] && return 0; g++ -std=c++20 -Os -municode -Wall -Wextra -Wno-unused-function -fno-exceptions -fno-rtti -ffunction-sections -fstack-protector-strong -c "$1" -o "$o" || { rm -f "$o"; return 1; }; }
+# Части собираются одновременно, по четыре: так полная сборка занимает секунды.
+jobs=(); parts=(.build/icon.o); for f in $FILES; do [ "$f" = space ] && s=space.cpp || s="space.$f.cpp"; jobs+=("$s"); done; jobs+=(win32.cpp); for s in "${jobs[@]}"; do parts+=(".build/${s%.cpp}.o"); done
+for ((i = 0; i < ${#jobs[@]}; i += 4)); do pids=(); for s in "${jobs[@]:i:4}"; do build "$s" & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || fail=1; done; done
+[ -n "$fail" ] && exit 1
+g++ -static -mwindows -municode -s -Wl,--gc-sections,--dynamicbase,--nxcompat,--high-entropy-va "${parts[@]}" -o "$OUT/SpaceBro.exe" -lole32 -lshell32 -luuid -ladvapi32 -lgdi32 || exit 1
+echo "$OUT/SpaceBro.exe $(stat -c %s "$OUT/SpaceBro.exe") байт"

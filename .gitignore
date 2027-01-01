@@ -4,3 +4,4 @@ web/
 *.o
 *.exe
 shot.ps1
+.build/
