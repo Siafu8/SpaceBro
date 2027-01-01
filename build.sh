@@ -1,16 +1,16 @@
 #!/bin/bash
-# bash build.sh            собирает exe/SpaceBro.exe
-# Свои пути: MINGW=папка с g++.exe, OUT=папка для exe
+# bash build.sh            builds exe/SpaceBro.exe
+# Your own paths: MINGW=folder with g++.exe, OUT=folder for the exe
 cd "$(dirname "$0")"
 MINGW="${MINGW:-/c/Program Files/JetBrains/CLion 2024.3.5/bin/mingw/bin}"; [ -d "$MINGW" ] && export PATH="$MINGW:$PATH"
-command -v g++ > /dev/null || { echo "Нужен g++ из MinGW-w64. Укажи папку: MINGW=/c/mingw64/bin bash build.sh"; exit 1; }
+command -v g++ > /dev/null || { echo "g++ from MinGW-w64 is needed. Point to its folder: MINGW=/c/mingw64/bin bash build.sh"; exit 1; }
 OUT="${OUT:-exe}"; mkdir -p "$OUT" .build; windres icon.rc -o .build/icon.o || exit 1
 FILES="space tree advice map list words demo win copies remove table"; fail=
-newest="$(ls -t *.h build.sh | head -1)"  # заголовок новее: собираем всё заново
+newest="$(ls -t *.h build.sh | head -1)"  # a newer header rebuilds everything
 build() { local o=".build/${1%.cpp}.o"; [ -f "$o" ] && [ "$o" -nt "$1" ] && [ "$o" -nt "$newest" ] && return 0; g++ -std=c++20 -Os -municode -Wall -Wextra -Wno-unused-function -fno-exceptions -fno-rtti -ffunction-sections -fstack-protector-strong -c "$1" -o "$o" || { rm -f "$o"; return 1; }; }
-# Части собираются одновременно, по четыре: так полная сборка занимает секунды.
+# Parts are compiled four at a time, so a full build takes seconds.
 jobs=(); parts=(.build/icon.o); for f in $FILES; do [ "$f" = space ] && s=space.cpp || s="space.$f.cpp"; jobs+=("$s"); done; jobs+=(win32.cpp); for s in "${jobs[@]}"; do parts+=(".build/${s%.cpp}.o"); done
 for ((i = 0; i < ${#jobs[@]}; i += 4)); do pids=(); for s in "${jobs[@]:i:4}"; do build "$s" & pids+=($!); done; for p in "${pids[@]}"; do wait "$p" || fail=1; done; done
 [ -n "$fail" ] && exit 1
 g++ -static -mwindows -municode -s -Wl,--gc-sections,--dynamicbase,--nxcompat,--high-entropy-va "${parts[@]}" -o "$OUT/SpaceBro.exe" -lole32 -lshell32 -luuid -ladvapi32 -lgdi32 || exit 1
-echo "$OUT/SpaceBro.exe $(stat -c %s "$OUT/SpaceBro.exe") байт"
+echo "$OUT/SpaceBro.exe $(stat -c %s "$OUT/SpaceBro.exe") bytes"

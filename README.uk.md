@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/icon.webp" width="128" alt="" /></p>
 <h1 align="center">SpaceBro</h1>
 <p align="center">Показує, куди поділося місце на диску, і допомагає його повернути.<br />Windows 10 і 11. Один файл на 0,45 МБ: без встановлення, реклами та інтернету.</p>
-<p align="center"><a href="README.md">Русский</a> · <b>Українська</b> · <a href="README.en.md">English</a></p>
+<p align="center"><a href="README.md">English</a> · <b>Українська</b> · <a href="README.ru.md">Русский</a></p>
 
 ![Карта диска](docs/uk/map.webp)
 

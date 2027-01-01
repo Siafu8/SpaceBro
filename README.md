@@ -1,72 +1,72 @@
 <p align="center"><img src="docs/icon.webp" width="128" alt="" /></p>
 <h1 align="center">SpaceBro</h1>
-<p align="center">Показывает, куда делось место на диске, и помогает его вернуть.<br />Windows 10 и 11. Один файл на 0,45 МБ: без установки, рекламы и интернета.</p>
-<p align="center"><b>Русский</b> · <a href="README.uk.md">Українська</a> · <a href="README.en.md">English</a></p>
+<p align="center">Shows where your disk space went and helps you get it back.<br />Windows 10 and 11. A single 0.45 MB file: no installer, no ads, no internet access.</p>
+<p align="center"><b>English</b> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
 
-![Карта диска](docs/ru/map.webp)
+![Disk map](docs/en/map.webp)
 
-Диск C на 1,24 млн файлов и папок программа проверяет за 5-8 секунд. Это обычный ноутбук с i3-1215U и SSD, права администратора не нужны.
+A drive C with 1.24 million files and folders is scanned in 5 to 8 seconds. That is an ordinary laptop with an i3-1215U and an SSD, and no administrator rights are needed.
 
-## Что умеет
+## What it does
 
-**Карта.** Чем больше плитка, тем тяжелее папка. Клик раскрывает её на месте, двойной клик заходит внутрь, колесо приближает. Цвет показывает тип файлов или их давность.
+**Map.** The bigger the tile, the heavier the folder. A click unfolds it in place, a double click goes inside, the wheel zooms. Colour shows the file type or its age.
 
-**Фильтр.** Напиши `*.mp4`, `>1гб` или `>2года`, и на карте останется только это. Условия складываются: `*.zip >500мб >1год`. Минус убирает лишнее: `-музыка`.
+**Filter.** Type `*.mp4`, `>1gb` or `>2years` and only that stays on the map. Conditions add up: `*.zip >500mb >1year`. A minus removes things: `-music`.
 
-**Кольца и список.** Тот же диск по-другому: пять уровней папок сразу или обычное дерево с размерами и датами.
+**Rings and list.** The same drive seen differently: five folder levels at once, or a plain tree with sizes and dates.
 
 <table><tr>
-<td width="50%"><img src="docs/ru/video.webp" alt="На карте остались только видео" /></td>
-<td width="50%"><img src="docs/ru/rings.webp" alt="Диск кольцами" /></td>
+<td width="50%"><img src="docs/en/video.webp" alt="Only videos left on the map" /></td>
+<td width="50%"><img src="docs/en/rings.webp" alt="The drive as rings" /></td>
 </tr><tr>
-<td><img src="docs/ru/list.webp" alt="Список папок" /></td>
-<td><img src="docs/ru/advice.webp" alt="Что можно убрать" /></td>
+<td><img src="docs/en/list.webp" alt="Folder list" /></td>
+<td><img src="docs/en/advice.webp" alt="What can be removed" /></td>
 </tr></table>
 
-**Что убрать.** Девять видов мусора: кэш браузеров и видеокарты, временные файлы, следы сбоев, забытые `node_modules`, старые установщики и другое. Безопасное помечено зелёным, на остальное программа просит сначала глянуть.
+**Clean up.** Nine kinds of clutter: browser and graphics card caches, temporary files, crash leftovers, forgotten `node_modules`, old installers and more. Safe ones are marked green. For the rest the program asks you to look first.
 
-**Копии.** Одинаковые файлы от 1 МБ. Сравнивает содержимое целиком, так что имена могут быть разными. Одна копия всегда остаётся.
+**Duplicates.** Identical files from 1 MB up. It compares whole contents, so the names may differ. One copy always stays.
 
-**Что выросло.** Папки, которые прибавили больше 10 МБ с прошлой недели.
+**What grew.** Folders that gained more than 10 MB since last week.
 
-**Живая карта.** Пока окно открыто, она меняется вместе с диском. Скачал файл, и плитка подросла сама.
+**Live map.** While the window is open, the map follows the drive. Download a file and its tile grows by itself.
 
-Ещё есть все диски на одной карте, список в CSV для Excel и три языка: русский, украинский, английский.
+There is also one map for all drives, a CSV list for Excel, and three languages: English, Ukrainian and Russian.
 
-## Как вернуть место
+## Getting your space back
 
-1. Открой `SpaceBro.exe` и выбери диск. Можно и одну папку: перетащи её в окно.
-2. Зайди в самую большую плитку и посмотри, что внутри.
-3. Лишнее складывай в стопку: кнопка «В стопку» или клавиша `Delete`. Пока ничего не удаляется.
-4. Нажми «В корзину». Программа покажет весь список и спросит ещё раз.
-5. Очисти корзину Windows, и место вернётся.
+1. Open `SpaceBro.exe` and pick a drive. A single folder works too: drag it into the window.
+2. Go into the biggest tile and see what is inside.
+3. Put what you don't need in the pile: the "Add to pile" button or the `Delete` key. Nothing is removed yet.
+4. Press "To the bin". The program shows the whole list and asks once more.
+5. Empty the Windows Recycle Bin and the space comes back.
 
-Папку можно передать и сразу: `SpaceBro.exe "D:\Игры"`.
+You can also pass a folder right away: `SpaceBro.exe "D:\Games"`.
 
-| Что сделать | Как |
+| To do this | Use |
 |---|---|
-| Раскрыть папку на месте | клик или `Пробел` |
-| Зайти внутрь, выйти | двойной клик или `Enter`, выйти `Backspace` |
-| Назад и вперёд | `Alt+←` и `Alt+→` или боковые кнопки мыши |
-| Показать больше мелочи | `Ctrl` и колесо |
-| Открыть в Проводнике, скопировать путь | правая кнопка |
-| Найти файл или задать фильтр | `Ctrl+F` |
-| Положить в стопку или вернуть | `Delete` |
-| Сохранить список в CSV | `Ctrl+S` |
-| Проверить заново | `F5` |
+| Unfold a folder in place | click or `Space` |
+| Go inside, go up | double click or `Enter`, then `Backspace` |
+| Back and forward | `Alt+←` and `Alt+→`, or the side mouse buttons |
+| Show more small files | `Ctrl` and the wheel |
+| Open in File Explorer, copy the path | right click |
+| Find a file or set a filter | `Ctrl+F` |
+| Add to the pile or take it back | `Delete` |
+| Save the list as CSV | `Ctrl+S` |
+| Scan again | `F5` |
 
-## Почему это безопасно
+## Why it is safe
 
-- Удаляет только в корзину и только после твоего «да». На флешках корзины нет, поэтому там программа ничего не удаляет.
-- Windows, установленные программы, ключи и пароли защищены: в стопку их не положить. Сами папки «Документы», «Загрузки» и «Рабочий стол» тоже.
-- Прямо перед удалением смотрит, не изменился ли файл после проверки. У копии должен остаться целый близнец.
-- Временные файлы берёт только старше трёх дней.
-- В интернет не ходит. В `%LOCALAPPDATA%\SpaceBro` лежат настройки и размеры крупных папок для раздела «Что выросло», имён там нет.
-- Библиотеки загружает только из папки Windows. Подложенная рядом с программой DLL не запустится.
+- It only moves things to the Recycle Bin, and only after you say yes. USB drives have no Recycle Bin, so nothing is ever removed there.
+- Windows, installed apps, keys and passwords are protected and cannot be added to the pile. The same goes for the Documents, Downloads and Desktop folders themselves.
+- Right before removing a file it checks that the file has not changed since the scan. A duplicate must leave an intact twin behind.
+- Temporary files are taken only when they are older than three days.
+- No network access. `%LOCALAPPDATA%\SpaceBro` keeps the settings and the sizes of large folders for "What grew", without names.
+- Libraries are loaded only from the Windows folder. A DLL planted next to the program will not run.
 
-## Собрать самому
+## Build it yourself
 
-Готового файла для скачивания пока нет. Нужны [MinGW-w64](https://www.mingw-w64.org/) с g++ 13 или новее и Git Bash, других библиотек нет.
+There is no ready-made download yet. You need [MinGW-w64](https://www.mingw-w64.org/) with g++ 13 or newer and Git Bash. No other libraries.
 
 ```bash
 git clone https://github.com/Siafu8/SpaceBro.git
@@ -74,44 +74,44 @@ cd SpaceBro
 MINGW=/c/mingw64/bin bash build.sh
 ```
 
-Программа появится в `exe/SpaceBro.exe`. С ключом `--demo` она откроет выдуманный диск и к настоящим файлам не притронется. Все снимки здесь сделаны так.
+The program appears in `exe/SpaceBro.exe`. With `--demo` it opens a made-up drive and never touches real files. Every screenshot here was taken that way.
 
-## Проверки
+## Tests
 
 ```bash
 MINGW=/c/mingw64/bin bash test/run.sh
 ```
 
-9063 проверок, меньше минуты.
+9063 checks in under a minute.
 
-| Что проверяется | Проверок |
+| What is checked | Checks |
 |---|---|
-| Случайные деревья: суммы, плитки, кольца, фильтр. Каждый ответ считается вторым способом | 6261 |
-| Окно: случайные клики в размерах от 760 до 2200 точек, надписи на трёх языках | 1755 |
-| Настоящий диск, но только своя временная папка: длинные пути, японские имена, ссылки, занятые файлы, корзина | 960 |
-| Готовый exe: подложенные библиотеки, испорченные настройки, странный запуск | 87 |
+| Random trees: totals, tiles, rings, filters. Every answer is computed a second way | 6261 |
+| The window: random clicks at 760 to 2200 pixels wide, texts in three languages | 1755 |
+| A real drive, but only the test's own temporary folder: long paths, Japanese names, links, locked files, the Recycle Bin | 960 |
+| The finished exe: planted libraries, broken settings, odd launches | 87 |
 
-## Как устроено
+## How it is built
 
-C++20, Direct2D и DirectWrite.
+C++20, Direct2D and DirectWrite.
 
-| Файл | Что внутри |
+| File | What is inside |
 |---|---|
-| `space.cpp`, `space.tiles.h`, `space.pages.h` | Окно: карта, страницы, стопка |
-| `space.map.cpp` | Раскладка плиток и колец |
-| `space.tree.cpp` | Дерево файлов, типы, фильтр |
-| `space.win.cpp` | Чтение диска в несколько потоков, слежение за ним |
-| `space.advice.cpp` | Что можно убрать, что защищено, что выросло |
-| `space.copies.cpp` | Поиск одинаковых файлов |
-| `space.remove.cpp` | Корзина |
-| `space.words.cpp` | Тексты на трёх языках |
-| `space.demo.cpp` | Выдуманный диск |
-| `win32.cpp` | Окно Windows и рисование |
+| `space.cpp`, `space.tiles.h`, `space.pages.h` | The window: map, pages, pile |
+| `space.map.cpp` | Layout of tiles and rings |
+| `space.tree.cpp` | File tree, types, filter |
+| `space.win.cpp` | Multi-threaded scanning and watching the drive |
+| `space.advice.cpp` | What can go, what is protected, what grew |
+| `space.copies.cpp` | Duplicate search |
+| `space.remove.cpp` | Recycle Bin |
+| `space.words.cpp` | Texts in three languages |
+| `space.demo.cpp` | The made-up drive |
+| `win32.cpp` | The Windows window and drawing |
 
-## Чего пока нет
+## Not there yet
 
-- Подписи. При первом запуске Windows может показать синее окно SmartScreen.
-- Сетевых дисков в списке.
-- Чтения таблицы файлов NTFS напрямую. Из-за этого WizTree, запущенный от администратора, обходит диск быстрее.
+- A code signature. On first launch Windows may show the blue SmartScreen window.
+- Network drives in the list.
+- Reading the NTFS file table directly. That is why WizTree, run as administrator, scans a drive faster.
 
-Сделано [Siafu](https://github.com/Siafu8).
+Made by [Siafu](https://github.com/Siafu8).
