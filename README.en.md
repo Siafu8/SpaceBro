@@ -1,70 +1,80 @@
 <p align="center"><img src="docs/icon.webp" width="128" alt="" /></p>
 <h1 align="center">SpaceBro</h1>
-<p align="center">Shows where your disk space went and helps you get it back.<br />Windows 10 and 11, a single C++ program of about 300 KB. No installer, no internet access.</p>
+<p align="center">Shows where your disk space went and helps you get it back.<br />Windows 10 and 11. A single 0.45 MB file: no installer, no ads, no internet access.</p>
 <p align="center"><a href="README.md">Русский</a> · <a href="README.uk.md">Українська</a> · <b>English</b></p>
 
-![Disk map](docs/space-map.webp)
+![Disk map](docs/en/map.webp)
 
-## Features
+A drive C with 1.24 million files and folders is scanned in 5 to 8 seconds. That is an ordinary laptop with an i3-1215U and an SSD, and no administrator rights are needed.
 
-| | |
-|---|---|
-| **Map** | Folders and files as tiles: a bigger tile takes more space. Tiles carry a name, a size and an icon, and small files are grouped by type. |
-| **Rings** | Five folder levels at once, from the disk outwards. |
-| **List** | A tree with size, share, file count and date. Sorts by any column. |
-| **Clean-up tips** | Eight kinds of clutter: temporary files, browser and GPU caches, crash dumps, developer caches, forgotten `node_modules`, old installers, large files untouched for a year. |
-| **Duplicates** | Identical files from 1 MB up. Compares size first, then the beginning, then the whole content. |
-| **What grew** | Folders that gained more than 10 MB. Compares with a saved point that moves once a week. |
+## What it does
 
-Tile colour shows the file type or its age. Search covers the whole disk.
+**Map.** The bigger the tile, the heavier the folder. A click unfolds it in place, a double click goes inside, the wheel zooms. Colour shows the file type or its age.
+
+**Filter.** Type `*.mp4`, `>1gb` or `>2years` and only that stays on the map. Conditions add up: `*.zip >500mb >1year`. A minus removes things: `-music`.
+
+**Rings and list.** The same drive seen differently: five folder levels at once, or a plain tree with sizes and dates.
 
 <table><tr>
-<td><img src="docs/space-rings.webp" alt="Rings" /></td>
-<td><img src="docs/space-list.webp" alt="List" /></td>
-<td><img src="docs/space-advice.webp" alt="Clean-up tips" /></td>
+<td width="50%"><img src="docs/en/video.webp" alt="Only videos left on the map" /></td>
+<td width="50%"><img src="docs/en/rings.webp" alt="The drive as rings" /></td>
+</tr><tr>
+<td><img src="docs/en/list.webp" alt="Folder list" /></td>
+<td><img src="docs/en/advice.webp" alt="What can be removed" /></td>
 </tr></table>
 
-## How to use it
+**Clean up.** Nine kinds of clutter: browser and graphics card caches, temporary files, crash leftovers, forgotten `node_modules`, old installers and more. Safe ones are marked green. For the rest the program asks you to look first.
 
-The interface is in Russian for now, so button names are given with a translation.
+**Duplicates.** Identical files from 1 MB up. It compares whole contents, so the names may differ. One copy always stays.
 
-1. Start `SpaceBro.exe` and pick a disk, all disks at once or a single folder.
-2. Click large tiles to open folders. `Backspace` goes back.
-3. Put what you don't need in the pile: «В стопку». Nothing is deleted at this step.
-4. Check the pile and press «В корзину» (To the Recycle Bin).
+**What grew.** Folders that gained more than 10 MB since last week.
 
-You can also pass a folder: `SpaceBro.exe "D:\Games"`. The `--demo` switch opens a made-up disk, and real files are not read at all.
+**Live map.** While the window is open, the map follows the drive. Download a file and its tile grows by itself.
 
-| Key | Action |
+There is also one map for all drives, a CSV list for Excel, and three languages: English, Ukrainian and Russian.
+
+## Getting your space back
+
+1. Open `SpaceBro.exe` and pick a drive. A single folder works too: drag it into the window.
+2. Go into the biggest tile and see what is inside.
+3. Put what you don't need in the pile: the "Add to pile" button or the `Delete` key. Nothing is removed yet.
+4. Press "To the bin". The program shows the whole list and asks once more.
+5. Empty the Windows Recycle Bin and the space comes back.
+
+You can also pass a folder right away: `SpaceBro.exe "D:\Games"`.
+
+| To do this | Use |
 |---|---|
-| `Ctrl+F` | Find a file |
-| `Backspace` | One folder up |
-| `↑` `↓` `Enter` | Walk the list and open folders |
-| `Delete` | Add to the pile or take it back |
-| `F5` | Scan again |
-| `Esc` | Clear the search or selection, cancel a scan |
+| Unfold a folder in place | click or `Space` |
+| Go inside, go up | double click or `Enter`, then `Backspace` |
+| Back and forward | `Alt+←` and `Alt+→`, or the side mouse buttons |
+| Show more small files | `Ctrl` and the wheel |
+| Open in File Explorer, copy the path | right click |
+| Find a file or set a filter | `Ctrl+F` |
+| Add to the pile or take it back | `Delete` |
+| Save the list as CSV | `Ctrl+S` |
+| Scan again | `F5` |
 
 ## Why it is safe
 
-- It only deletes to the Windows Recycle Bin, and only after you confirm. USB drives have no Recycle Bin, so SpaceBro never deletes there.
-- `Windows`, `Program Files`, `ProgramData`, the Desktop, Documents and Downloads folders themselves, `.ssh` keys and other important places are protected and cannot be added to the pile.
-- Temporary files are suggested only when they are older than three days.
-- No network access. It stores one thing, the sizes of large folders for "What grew", in `%LOCALAPPDATA%\SpaceBro`. No names are kept there.
-- It does not ask for administrator rights. Folders that Windows refused to show are counted and reported.
+- It only moves things to the Recycle Bin, and only after you say yes. USB drives have no Recycle Bin, so nothing is ever removed there.
+- Windows, installed apps, keys and passwords are protected and cannot be added to the pile. The same goes for the Documents, Downloads and Desktop folders themselves.
+- Right before removing a file it checks that the file has not changed since the scan. A duplicate must leave an intact twin behind.
+- Temporary files are taken only when they are older than three days.
+- No network access. `%LOCALAPPDATA%\SpaceBro` keeps the settings and the sizes of large folders for "What grew", without names.
+- Libraries are loaded only from the Windows folder. A DLL planted next to the program will not run.
 
-## Build
+## Build it yourself
 
-You need [MinGW-w64](https://www.mingw-w64.org/) with g++ 13 or newer and Git Bash. There are no other dependencies.
+There is no ready-made download yet. You need [MinGW-w64](https://www.mingw-w64.org/) with g++ 13 or newer and Git Bash. No other libraries.
 
 ```bash
 git clone https://github.com/Siafu8/SpaceBro.git
 cd SpaceBro
-MINGW=/c/mingw64/bin ONLY=exe bash build.sh
+MINGW=/c/mingw64/bin bash build.sh
 ```
 
-The program appears in `exe/SpaceBro.exe`. There is no ready-made download yet.
-
-The same code also builds to WebAssembly for a live demo on a website: `ONLY=web bash build.sh`, which needs clang with the `wasm32` target. That build contains no disk access code, its disk is made up.
+The program appears in `exe/SpaceBro.exe`. With `--demo` it opens a made-up drive and never touches real files. Every screenshot here was taken that way.
 
 ## Tests
 
@@ -72,19 +82,36 @@ The same code also builds to WebAssembly for a live demo on a website: `ONLY=web
 MINGW=/c/mingw64/bin bash test/run.sh
 ```
 
-1875 checks in about 40 seconds:
+9063 checks in under a minute.
 
-- sizes, dates, file types, protected folders;
-- hundreds of random trees: totals, order, paths, tiles, rings. Every answer is computed a second, independent way;
-- 110 sessions of random clicking in windows from 300 to 1920 pixels wide;
-- a real disk, but only the test's own temporary folder: Cyrillic, Japanese and very long names, links, locked files, the Recycle Bin.
+| What is checked | Checks |
+|---|---|
+| Random trees: totals, tiles, rings, filters. Every answer is computed a second way | 6261 |
+| The window: random clicks at 760 to 2200 pixels wide, texts in three languages | 1755 |
+| A real drive, but only the test's own temporary folder: long paths, Japanese names, links, locked files, the Recycle Bin | 960 |
+| The finished exe: planted libraries, broken settings, odd launches | 87 |
 
-`bash test/run.sh speed 'C:\'` measures speed and changes nothing. On an i3-1215U laptop a disk with 1.28 million files and folders is read in 15 to 18 seconds.
+## How it is built
+
+C++20, Direct2D and DirectWrite.
+
+| File | What is inside |
+|---|---|
+| `space.cpp`, `space.tiles.h`, `space.pages.h` | The window: map, pages, pile |
+| `space.map.cpp` | Layout of tiles and rings |
+| `space.tree.cpp` | File tree, types, filter |
+| `space.win.cpp` | Multi-threaded scanning and watching the drive |
+| `space.advice.cpp` | What can go, what is protected, what grew |
+| `space.copies.cpp` | Duplicate search |
+| `space.remove.cpp` | Recycle Bin |
+| `space.words.cpp` | Texts in three languages |
+| `space.demo.cpp` | The made-up drive |
+| `win32.cpp` | The Windows window and drawing |
 
 ## Not there yet
 
-- The program is not code-signed, so Windows may show the blue SmartScreen window.
-- The interface is Russian only.
-- Network drives are not scanned, and cloud files that are not on this computer count as empty.
+- A code signature. On first launch Windows may show the blue SmartScreen window.
+- Network drives in the list.
+- Reading the NTFS file table directly. That is why WizTree, run as administrator, scans a drive faster.
 
 Made by [Siafu](https://github.com/Siafu8).
