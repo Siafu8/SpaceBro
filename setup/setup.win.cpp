@@ -77,6 +77,7 @@ static void wipe_key(bool all, W key) { const HKEY h = hive(all, key); RegDelete
 static void wipe_value(bool all, W key, const wchar_t* name) { const HKEY h = hive(all, key); RegDeleteKeyValueW(h, key, name); }
 static const wchar_t RUN_KEY[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"; static const wchar_t* const MENUS[] = {L"Software\\Classes\\Directory\\shell\\", L"Software\\Classes\\Drive\\shell\\", L"Software\\Classes\\Directory\\Background\\shell\\"};
 static W special(const KNOWNFOLDERID& id, const wchar_t* name) { if (work::probe) return (W(work::probe) + L"\\") + name; wchar_t* p = nullptr; W out; if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &p)) && p) out = W(p); CoTaskMemFree(p); return out; }
+static W run_name() { return W(PRODUCT.appId ? PRODUCT.appId : PRODUCT.id); }  // под этим именем автозапуск ведёт и сама программа
 static W desk(bool all) { return (special(all ? FOLDERID_PublicDesktop : FOLDERID_Desktop, all ? L"desktop-all" : L"desktop") + L"\\" + PRODUCT.id) + L".lnk"; }
 static W menu_(bool all) { return (special(all ? FOLDERID_CommonPrograms : FOLDERID_Programs, all ? L"start-all" : L"start") + L"\\" + PRODUCT.id) + L".lnk"; }
 static W own_data() { return special(PRODUCT.roaming ? FOLDERID_RoamingAppData : FOLDERID_LocalAppData, L"data") + L"\\" + PRODUCT.data; }
@@ -86,12 +87,18 @@ static W leads_to(const wchar_t* lnk) {
     if (f) f->Release();
     l->Release(); return out;
 }
+static bool old_one(W& folder, W& remover, W& version) {  // стоит версия от прежнего установщика, только у этого человека
+    if (!PRODUCT.oldKey) return false;
+    const W key = W(L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\") + PRODUCT.oldKey; W line; if (!read(false, key, L"UninstallString", line) || line.s[0] != L'"' || !read(false, key, L"DisplayVersion", version)) return false;
+    remover = W(line.s + 1); int k = 0; while (remover.s[k] && remover.s[k] != L'"') k++; remover.s[k] = 0; folder = up(remover); return there(remover) && folder.n() > 8 && same(remover.s + folder.n() + 1, W(PRODUCT.oldRemover));
+}
 void work::look(Found& out, const char* only) {  // only: нужна именно эта папка
     out = Found(); const W want(only ? only : ""); for (const bool all : {false, true}) {
         W folder, version, how; if (!read(all, record(), L"InstallLocation", folder) || !read(all, record(), L"DisplayVersion", version) || !there(folder + L"\\setup.list") || (only && !same(folder, want))) continue;
         out.there = true; out.all = all; out.folder = utf(folder); out.version = Str<40>(utf(version).s); const W exe = (folder + L"\\") + PRODUCT.exe;
-        out.desktop = same(leads_to(desk(all)), exe); out.start = same(leads_to(menu_(all)), exe); out.menu = read(all, W(MENUS[0]) + PRODUCT.id, L"", how); out.autostart = read(all, RUN_KEY, W(PRODUCT.id), how); return;
+        out.desktop = same(leads_to(desk(all)), exe); out.start = same(leads_to(menu_(all)), exe); out.menu = read(all, W(MENUS[0]) + PRODUCT.id, L"", how); out.autostart = read(all, RUN_KEY, run_name(), how); return;
     }
+    W at_, remover, version; if (!only && old_one(at_, remover, version)) { out.old = true; out.version = Str<40>(utf(version).s); out.folder = utf(at_); const W exe = (at_ + L"\\") + PRODUCT.exe; out.desktop = same(leads_to(desk(false)), exe); out.start = true; out.menu = true; W how; out.autostart = read(false, RUN_KEY, run_name(), how); }
     if (only && there(want + L"\\setup.list")) { out.there = true; out.folder = Path(only); }  // запись в Windows пропала, а файлы есть
 }
 void work::folder_for(bool all, Path& out) { if (probe) { out = utf(W(probe) + (all ? L"\\all\\" : L"\\me\\") + PRODUCT.id); return; } out = utf(((all ? special(FOLDERID_ProgramFiles, L"") : special(FOLDERID_LocalAppData, L"") + L"\\Programs") + L"\\") + PRODUCT.id); }
@@ -150,12 +157,16 @@ static int users_of(const W& exe, DWORD* pids, int most) {  // кто держи
 }
 static BOOL CALLBACK ask_to_close(HWND h, LPARAM to) { DWORD pid; GetWindowThreadProcessId(h, &pid); const DWORD* p = (const DWORD*)to; for (int i = 1; i <= (int)p[0]; i++) if (p[i] == pid && IsWindowVisible(h) && !GetWindow(h, GW_OWNER)) PostMessageW(h, WM_CLOSE, 0, 0); return TRUE; }
 static bool launch(const W& exe, const wchar_t* args) { W line = ((W(L"\"") + exe.s) + L"\" ") + args; STARTUPINFOW s = {}; s.cb = sizeof s; PROCESS_INFORMATION p; if (!CreateProcessW(exe, line.s, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &s, &p)) return false; CloseHandle(p.hThread); CloseHandle(p.hProcess); return true; }
+static void force_closed(const W& exe, const DWORD* pids) {  // просили по-хорошему, прошло шесть секунд. Закрываю только процессы этого самого файла
+    for (DWORD i = 1; i <= pids[0]; i++) { const HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pids[i]); W at_; DWORD n = ROOM; if (p && QueryFullProcessImageNameW(p, 0, at_.s, &n) && same(at_, exe)) TerminateProcess(p, 0); if (p) CloseHandle(p); }
+}
 static bool wait_closed(const W& exe) {
-    DWORD pids[65]; for (;;) {
+    u64 asked = 0; DWORD pids[65]; for (;;) {
         if (!there(exe) || !(pids[0] = (DWORD)users_of(exe, pids + 1, 64))) { if (work::stage() == work::OPEN_APP) turn(work::WORKING); return true; }
         if (work::stage() != work::OPEN_APP) turn(work::OPEN_APP);
         if (InterlockedExchange(&cancelled, 0)) return false;
-        if (InterlockedExchange(&closing, 0)) { if (PRODUCT.quit) launch(exe, W(PRODUCT.quit)); else EnumWindows(ask_to_close, (LPARAM)pids); }
+        if (asked && GetTickCount64() - asked > 6000) { force_closed(exe, pids); asked = 0; }
+        if (InterlockedExchange(&closing, 0)) { asked = GetTickCount64(); if (PRODUCT.quit) launch(exe, W(PRODUCT.quit)); else EnumWindows(ask_to_close, (LPARAM)pids); }
         Sleep(200);
     }
 }
@@ -206,8 +217,14 @@ static void menus(bool all, bool on, const W& exe) {
         write(all, key, L"", W(PRODUCT.folders.now())); write(all, key, L"Icon", (W(L"\"") + exe.s) + L"\",0"); write(all, key + L"\\command", L"", ((W(L"\"") + exe.s) + L"\" \"") + (i == 2 ? L"%V\"" : L"%1\""));
     }
 }
+static bool drop_old(const W& remover, const W& folder, const wchar_t* spare) {  // прежняя программа удаления сама убирает свои файлы и ярлыки, данные она не трогает
+    if (!wait_closed((folder + L"\\") + PRODUCT.exe)) return false;
+    W line = ((W(L"\"") + remover.s) + L"\" /S /currentuser _?=") + folder.s; STARTUPINFOW s = {}; s.cb = sizeof s; PROCESS_INFORMATION p; if (!CreateProcessW(remover, line.s, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, spare, &s, &p)) return true;
+    WaitForSingleObject(p.hProcess, 60000); CloseHandle(p.hThread); CloseHandle(p.hProcess); DeleteFileW(remover); RemoveDirectoryW(folder); return true;
+}
 static DWORD WINAPI install_all(void*) {
-    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); const W folder(plan.folder.s), stage = folder + L"\\.siafu-setup", fresh = stage + L"\\new", old = stage + L"\\old", exe = (folder + L"\\") + PRODUCT.exe; Files names = {}, before = {}; W key;
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); W oldAt, oldRemover, oldVersion; const bool old_ = old_one(oldAt, oldRemover, oldVersion);
+    const W folder(plan.folder.s), stage = folder + (old_ && same(oldAt, folder) ? L".siafu-setup" : L"\\.siafu-setup"), fresh = stage + L"\\new", old = stage + L"\\old", exe = (folder + L"\\") + PRODUCT.exe; Files names = {}, before = {}; W key;
     const auto run = [&]() -> bool {
         at(.01f, "Готовлю место"); if (!tail) return fail("Файл установщика повреждён. Скачай его ещё раз.");
         if (folder.n() < 4 || folder.s[1] != L':' || !make_dirs(folder)) return fail("В эту папку нельзя записать. Выбери другую.");
@@ -218,7 +235,7 @@ static DWORD WINAPI install_all(void*) {
         // Список своих файлов и программа удаления: это тот же установщик, но без груза.
         if (!names.add(L"Uninstall.exe") || !save(fresh + L"\\Uninstall.exe", cargo, (DWORD)tail->stub)) return fail("На диске не хватило места. Прежняя версия не тронута.");
         { char* b = (char*)HeapAlloc(GetProcessHeap(), 0, (SIZE_T)(names.n + 2) * 2000); int n = 0; if (!b) return fail("На диске не хватило места. Прежняя версия не тронута."); for (const char* p = PRODUCT.version; *p; p++) b[n++] = *p; b[n++] = '\n'; for (int i = 0; i < names.n; i++) { const Path u = utf(names.name[i]); memcpy(b + n, u.s, (size_t)u.n); n += u.n; b[n++] = '\n'; } const bool ok = save(fresh + L"\\setup.list", b, (DWORD)n); HeapFree(GetProcessHeap(), 0, b); if (!ok) return fail("На диске не хватило места. Прежняя версия не тронута."); }
-        names.add(L"setup.list"); read_list(folder, before); if (PRODUCT.before) PRODUCT.before(folder);
+        names.add(L"setup.list"); read_list(folder, before); if (old_) { at(.87f, "Убираю прежнюю версию"); if (!drop_old(oldRemover, oldAt, stage)) return fail("Остановлено. Ничего не изменилось."); make_dirs(folder); }
         if (!wait_closed(exe)) return fail("Остановлено. Ничего не изменилось.");
         at(.88f, "Ставлю на место"); int moved = 0; bool good = true;
         for (int i = 0; i < names.n && good; i++) good = solid(folder, names.name[i]);
@@ -236,7 +253,7 @@ static DWORD WINAPI install_all(void*) {
         if (plan.desktop) shortcut(desk(all), exe, folder); else drop_shortcut(desk(all), folder);
         if (plan.start) shortcut(menu_(all), exe, folder); else drop_shortcut(menu_(all), folder);
         if (*PRODUCT.folders.ru) menus(all, plan.menu, exe);
-        if (PRODUCT.autostart) { if (plan.autostart) write(all, RUN_KEY, W(PRODUCT.id), ((W(L"\"") + exe.s) + L"\" ") + PRODUCT.autoArgs); else wipe_value(all, RUN_KEY, W(PRODUCT.id)); }
+        if (PRODUCT.autostart) { if (plan.autostart) write(all, RUN_KEY, run_name(), ((W(L"\"") + exe.s) + L"\" ") + PRODUCT.autoArgs); else wipe_value(all, RUN_KEY, run_name()); }
         const W paths = W(L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + PRODUCT.exe; write(all, paths, L"", exe); write(all, paths, L"Path", folder);
         const W r = record(), un = (W(L"\"") + folder.s) + L"\\Uninstall.exe\""; SYSTEMTIME t; GetLocalTime(&t); wchar_t day[16]; wsprintfW(day, L"%04d%02d%02d", t.wYear, t.wMonth, t.wDay);
         bool listed = write(all, r, L"DisplayName", W(PRODUCT.id)) && write(all, r, L"DisplayVersion", W(PRODUCT.version)) && write(all, r, L"InstallLocation", folder) && write(all, r, L"UninstallString", un); write(all, r, L"QuietUninstallString", un + L" /S"); write(all, r, L"DisplayIcon", exe); write(all, r, L"Publisher", L"Siafu"); write(all, r, L"URLInfoAbout", W(PRODUCT.site)); write(all, r, L"HelpLink", W(PRODUCT.site)); write(all, r, L"InstallDate", day); write(all, r, L"EstimatedSize", (DWORD)(work::weight() / 1024)); write(all, r, L"NoModify", 1ul); write(all, r, L"NoRepair", 1ul);
@@ -255,7 +272,7 @@ static DWORD WINAPI remove_all(void*) {
         read_list(folder, names); at(.1f, "Убираю"); int stuck = 0;
         for (int i = 0; i < names.n; i++) { const W p = (folder + L"\\") + names.name[i].s; if (!solid(folder, names.name[i])) continue; for (int k = 0; k < 15 && there(p) && !DeleteFileW(p); k++) { SetFileAttributesW(p, FILE_ATTRIBUTE_NORMAL); Sleep(k ? 100 : 0); } if (there(p)) stuck++; at(.1f + .7f * (float)(i + 1) / (float)max(1, names.n)); }
         for (int i = 0; i < names.n; i++) prune_dirs(folder, names.name[i]);
-        for (const bool all : {false, true}) { W at_; if (!read(all, record(), L"InstallLocation", at_) || !same(at_, folder)) continue; wipe_key(all, record()); menus(all, false, exe); wipe_value(all, RUN_KEY, W(PRODUCT.id)); wipe_key(all, W(L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + PRODUCT.exe); drop_shortcut(desk(all), folder); drop_shortcut(menu_(all), folder); }
+        for (const bool all : {false, true}) { W at_; if (!read(all, record(), L"InstallLocation", at_) || !same(at_, folder)) continue; wipe_key(all, record()); menus(all, false, exe); wipe_value(all, RUN_KEY, run_name()); wipe_key(all, W(L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + PRODUCT.exe); drop_shortcut(desk(all), folder); drop_shortcut(menu_(all), folder); }
         if (!stuck) DeleteFileW(folder + L"\\setup.list");
         RemoveDirectoryW(folder);  // уйдёт, только если пуста
         if (dropSettings) wipe(own_data());

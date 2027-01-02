@@ -12,18 +12,19 @@ struct Product {
     const char* quit;                // с чем запустить программу, чтобы она закрылась сама. nullptr: хватит просьбы окну
     const char *site, *appId;
     Say about, folders;              // о программе. Пункт в меню папок, пустой: не нужен
+    Say bye, drop;                   // что скажет страница удаления и что сотрёт её галочка
     bool autostart; const char* autoArgs;
     bool roaming; const char* data;  // папка настроек
     struct { u32 back, side, card, card2, edge, text, muted, quiet, accent, ink, good, bad; } look;
     void (*art)(Rect r, float done, float now, int page);
-    bool (*before)(const wchar_t* folder);  // убрать то, что ставил прежний установщик
+    const char *oldKey, *oldRemover;  // прежний установщик NSIS: его раздел в реестре и его программа удаления. Её и запускаем
 };
 extern const Product PRODUCT;
 
 // Вся работа с Windows. Окно только показывает.
 namespace work {
 struct Plan { Path folder; bool all = false, desktop = true, start = true, menu = true, autostart = false; int lang = EN; };
-struct Found { bool there = false, all = false, desktop = false, start = false, menu = false, autostart = false; Str<40> version; Path folder; };
+struct Found { bool there = false, old = false, all = false, desktop = false, start = false, menu = false, autostart = false; Str<40> version; Path folder; };
 enum Stage { REST, OPEN_APP, WORKING, DONE, FAILED };
 void begin();                          // найти груз в конце своего файла
 bool empty();                          // груза нет: это копия для удаления

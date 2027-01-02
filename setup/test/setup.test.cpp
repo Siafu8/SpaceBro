@@ -3,7 +3,7 @@
 #include "../../test/count.h"
 
 HWND window; int lang = RU; const char* const APP_TITLE = "test";
-const Product PRODUCT = {"SiafuSetupTest", "3.4", "App.exe", nullptr, "https://example.test", nullptr, {"о программе", "про програму", "about"}, {"Открыть тут", "Відкрити тут", "Open here"}, true, "--hidden", false, "SiafuSetupTest", {}, nullptr, nullptr};
+const Product PRODUCT = {"SiafuSetupTest", "3.4", "App.exe", nullptr, "https://example.test", nullptr, {"о программе", "про програму", "about"}, {"Открыть тут", "Відкрити тут", "Open here"}, {}, {}, true, "--hidden", false, "SiafuSetupTest", {}, nullptr, "siafu-old-key", "Uninstall App.exe"};
 typedef std::wstring S; typedef std::map<S, std::string> Tree;
 static S base, packer, app;
 
@@ -88,10 +88,19 @@ static void lines() {
         wchar_t full[ROOM]; const S q = S(L"C:\\корень\\папка\\") + n.s; if (GetFullPathNameW(q.c_str(), ROOM, full, nullptr)) ok(!wcsncmp(full, L"C:\\корень\\папка", 15), "имя вышло наружу: %ls", n.s); }
     u64 left = 0; bool closed = true; CHECK(work::room(utf((base + L"\\нет\\такой\\ещё").c_str()).s, left, closed)); CHECK(left > 0 && !closed); CHECK(!work::room("Q:\\нет диска", left, closed) || there(L"Q:\\"));
 }
+static void older() {  // стоит версия от прежнего установщика: её убирает её же программа удаления, потом ставится наша
+    const S one = pack("newer", first()), key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\siafu-old-key"; use(one);
+    for (const bool sameFolder : {false, true}) {
+        const S was = base + (sameFolder ? L"\\Одна\\SiafuSetupTest" : L"\\Старая\\App"), at = sameFolder ? was : base + L"\\Новая\\SiafuSetupTest"; write_all(was + L"\\App.exe", read_all(app)); write_all(was + L"\\res\\old.dat", "старый"); write_all(was + L"\\Uninstall App.exe", read_all(app)); write(false, W(key.c_str()), L"UninstallString", (S(L"\"") + was + L"\\Uninstall App.exe\" /currentuser").c_str()); write(false, W(key.c_str()), L"DisplayVersion", L"1.1.7");
+        work::Found f; work::look(f); CHECK(!f.there && f.old); CHECK(f.version == Str<40>("1.1.7")); CHECK(put(plan_for(at)) == work::DONE); over(); CHECK(holds(tree(at), first())); CHECK(!there(W((was + L"\\Uninstall App.exe").c_str()))); CHECK(!there(W((at + L".siafu-setup").c_str()))); CHECK(!there(W((at + L"\\.siafu-setup").c_str()))); work::look(f); CHECK(f.there && !f.old); work::remove(f, true); finish(); over(); wipe_key(false, W(key.c_str()));
+    }
+    // Чужая запись под тем же ключом: программа удаления с другим именем не запускается.
+    write(false, W(key.c_str()), L"UninstallString", L"\"C:\\Windows\\System32\\notepad.exe\" /S"); write(false, W(key.c_str()), L"DisplayVersion", L"1"); work::Found f; work::look(f); CHECK(!f.old); wipe_key(false, W(key.c_str()));
+}
 int wmain(int argc, wchar_t** argv) {
     if (argc < 5) { printf("setup.test <временная папка> <сборщик> <пустышка> <часть>\n"); return 2; }
     base = argv[1]; packer = argv[2]; app = argv[3]; if (base.find(L"C:\\Temp\\siafu-setup-test-") != 0) { printf("проверка работает только в своей папке\n"); return 2; }
-    make_dirs(W(base.c_str())); const S probe = base + L"\\probe"; work::probe = probe.c_str(); make_dirs(W(probe.c_str())); const S part = argv[4]; CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); SetConsoleOutputCP(CP_UTF8); setvbuf(stdout, nullptr, _IOFBF, 1 << 16); group(part == L"install" ? "установка, обновление, откат, удаление" : part == L"damage" ? "испорченный установщик" : part == L"links" ? "ссылки и чужие ярлыки" : part == L"open" ? "программа открыта" : "командная строка и пути");
-    if (part == L"install") installing(); else if (part == L"damage") damage(); else if (part == L"links") links(); else if (part == L"open") open_app(); else lines();
+    make_dirs(W(base.c_str())); const S probe = base + L"\\probe"; work::probe = probe.c_str(); make_dirs(W(probe.c_str())); const S part = argv[4]; CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); SetConsoleOutputCP(CP_UTF8); setvbuf(stdout, nullptr, _IOFBF, 1 << 16); group(part == L"install" ? "установка, обновление, откат, удаление" : part == L"damage" ? "испорченный установщик" : part == L"links" ? "ссылки и чужие ярлыки" : part == L"open" ? "программа открыта" : part == L"older" ? "прежний установщик" : "командная строка и пути");
+    if (part == L"install") installing(); else if (part == L"damage") damage(); else if (part == L"links") links(); else if (part == L"open") open_app(); else if (part == L"older") older(); else lines();
     RegDeleteTreeW(HKEY_CURRENT_USER, probe_key()); RegDeleteKeyW(HKEY_CURRENT_USER, probe_key()); return finish_tests();
 }

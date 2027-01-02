@@ -1,17 +1,18 @@
 #!/bin/bash
 # bash setup/test/run.sh     проверки установщика. Пишут только в C:\Temp\siafu-setup-test-<номер> и в раздел HKCU\Software\SiafuSetupProbe
 cd "$(dirname "$0")/../.."
+[ -n "$MINGW" ] && export PATH="$MINGW:$PATH"
 for d in "$HOME/w64devkit/bin" /c/w64devkit/bin /c/mingw64/bin /c/msys64/mingw64/bin; do command -v g++ > /dev/null || { [ -x "$d/g++.exe" ] && export PATH="$PATH:$d"; }; done
 O=.build/setup-test; mkdir -p $O; T="C:/Temp/siafu-setup-test-$$"; mkdir -p "$T"; W="$(cygpath -w "$T")"; R="$(cygpath -w "$PWD/$O")"; pids=()
-[ -f $O/app.exe ] || { g++ -Os -s -static -mwindows -municode setup/test/app.cpp -o $O/app.exe & pids+=($!); }
+[ $O/app.exe -nt setup/test/app.cpp ] || { g++ -Os -s -static -mwindows -municode setup/test/app.cpp -o $O/app.exe & pids+=($!); }
 [ $O/pack.exe -nt setup/pack.cpp ] && [ $O/pack.exe -nt setup/payload.h ] || { g++ -std=c++20 -O2 -municode -static setup/pack.cpp -o $O/pack.exe -lcabinet & pids+=($!); }
 [ $O/setup.exe -nt setup/setup.win.cpp ] && [ $O/setup.exe -nt setup/test/setup.test.cpp ] && [ $O/setup.exe -nt setup/setup.h ] || { g++ -std=c++20 -O1 -municode -Wall -Wextra -Wno-unused-function -Wno-misleading-indentation -g1 -D_GLIBCXX_ASSERTIONS -fsanitize=undefined -fsanitize-undefined-trap-on-error -static setup/test/setup.test.cpp -o $O/setup.exe -lole32 -lshell32 -luuid -ladvapi32 -lgdi32 & pids+=($!); }
-[ -n "$1" ] || { [ -f exe/SpaceBro.exe ] && { rm -rf .build/app-test; mkdir -p .build/app-test; cp exe/SpaceBro.exe .build/app-test/; DEFINE=-DPROBE TAG=-probe bash setup/build.sh spacebro ../.build/app-test "../$O/SpaceBro-Setup.exe" > "$T/build.txt" 2>&1 & pids+=($!); }; }
-F="-std=c++20 -O1 -municode -DPROBE -DSETUP -Wall -Wextra -Wno-unused-function -Wno-misleading-indentation -g1 -D_GLIBCXX_ASSERTIONS -fsanitize=undefined -fsanitize-undefined-trap-on-error"
+[ -n "$1" ] || { [ -f exe/SpaceBro.exe ] && { rm -rf .build/app-test; mkdir -p .build/app-test; cp exe/SpaceBro.exe .build/app-test/; DEFINE=-DPROBE TAG=-probe bash setup/build.sh setup/spacebro.cpp .build/app-test $O/SpaceBro-Setup.exe > "$T/build.txt" 2>&1 & pids+=($!); }; }
+F="-std=c++20 -O1 -municode -DPROBE -DSETUP -DPRODUCT_VERSION=\"9.9\" -Wall -Wextra -Wno-unused-function -Wno-misleading-indentation -g1 -D_GLIBCXX_ASSERTIONS -fsanitize=undefined -fsanitize-undefined-trap-on-error"
 window() { windres icon.rc -o $O/icon.o || return 1; local p=(); for s in setup/test/window.test.cpp setup/setup.win.cpp setup/spacebro.cpp; do g++ $F -c $s -o "$O/w-$(basename $s .cpp).o" & p+=($!); done; for s in "${p[@]}"; do wait $s || return 1; done; g++ -static -municode $O/w-*.o $O/icon.o -o $O/window.exe -lole32 -lshell32 -luuid -ladvapi32 -lgdi32; }
 [ -n "$1" ] || { newest="$(ls -t setup/*.cpp setup/*.h setup/test/window.test.cpp | head -1)"; [ $O/window.exe -nt "$newest" ] || { window & pids+=($!); }; }
 for p in "${pids[@]}"; do wait "$p" || { cat "$T/build.txt" 2> /dev/null; exit 1; }; done
-code=0; runs=(); parts="${*:-install damage links open lines}"
+code=0; runs=(); parts="${*:-install damage links open older lines}"
 for p in $parts; do "$O/setup.exe" "$W\\$p" "$R\\pack.exe" "$R\\app.exe" $p > "$T/$p.txt" 2>&1 & runs+=("$!:$p"); done
 # Настоящий установщик целиком: тихая установка, тихое удаление, и за собой ничего не оставил.
 whole() {
