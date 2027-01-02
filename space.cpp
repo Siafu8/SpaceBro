@@ -85,17 +85,71 @@ static float filter_row(Rect a, float y) {  // что показано и как
 }
 
 // ---------- Правая панель ----------
-static float details_height(int n, bool chosen) { int pw = 0, ph = 0; u32 v = 0; const char* what = about(n); return 138.f + (what ? (float)rows_of(what, 218, 12, 3) * 17 + 3 : 0) + (chosen && nodes[n].kin < 0 && os::preview(n, pw, ph, v) ? 124.f : 0); }
-static void details(Rect r, int n, bool chosen) {
-    gfx::rect(r, 13, CARD); const float x = r.x + 14, box = r.w - 28; float y = r.y + 21; int pw = 0, ph = 0; u32 version = 0; const Node& f = nodes[n]; const bool dir = f.kin >= 0;
-    if (chosen && !dir && r.h > 230) if (const u32* px = os::preview(n, pw, ph, version)) { const float k = min(1.f, min(box / (float)pw, 112 / (float)ph)), tw = (float)pw * k, th = (float)ph * k; gfx::image(px, pw, ph, {r.x + (r.w - tw) / 2, r.y + 12 + (112 - th) / 2, tw, th}, true, version); y += 122; }
-    file_icon(f.type, color_of(n), x + 9, y); put(title_of(n), x + 28, y, 14.5f, 700, WHITE, LEFT, box - 28); y += 29;
+// Рассказывает о том, что под мышью. Мышь ушла: о выбранном, а если ничего не выбрано, об открытой папке.
+static const float SHOT = 122;                             // место под картинку
+static struct { int of = -1, n = 0, left = 0; Type kind = OTHER; int kid[18]; u64 size[18], was = 0; float when = 0; } mini;  // left: сколько мелких не поместилось, kind: чего среди них больше
+static void mini_part(Rect r, int from, int to) {
+    if (to - from == 1) {
+        const int n = mini.kid[from]; if (r.w < 2.5f || r.h < 2.5f) return;
+        u32 c = rgb(0x6b7480); if (n < 0) { if (!look.byAge && mini.kind != DIR) c = rgb(TYPE[mini.kind].color); } else if (nodes[n].kin < 0) c = color_of(n); else { const Mix& m = mix_of(n); u64 best = 0; for (int i = look.byAge ? 0 : 1; i < (look.byAge ? AGES : (int)TYPES); i++) if (const u64 v = look.byAge ? m.age[i] : m.type[i]; v > best) { best = v; c = rgb((look.byAge ? AGE : TYPE)[i].color); } }
+        const Rect d = r.inset(.8f); gfx::rect(d, 3.5f, shade(c, n < 0 ? .24f : .5f)); if (n < 0 && d.w >= 48 && d.h >= 17) put(with("ещё %", grouped(mini.left).s).s, d.x + 6, d.y + min(10.f, d.h / 2 - .5f), 11, 600, rgba(0xffffff, .7f), LEFT, d.w - 10); else if (n >= 0 && d.w >= 48 && d.h >= 17) put(fit_name(title_of(n), 11, 600, d.w - 10).s, d.x + 6, d.y + min(10.f, d.h / 2 - .5f), 11, 600, rgba(0xffffff, .92f), LEFT, d.w - 10);
+        return;
+    }
+    u64 all = 0, half = 0; for (int i = from; i < to; i++) all += mini.size[i];
+    int at = from; do half += mini.size[at++]; while (at < to - 1 && half + mini.size[at] / 2 < all / 2);
+    Rect a = r, b = r; const float k = share(half, all); if (r.w > r.h) { a.w *= k; b.x += a.w; b.w -= a.w; } else { a.h *= k; b.y += a.h; b.h -= a.h; }
+    mini_part(a, from, at); mini_part(b, at, to);
+}
+static void mini_map(Rect r, int n) {  // папка в миниатюре: самое тяжёлое внутри, цвета те же, что в «Из чего»
+    if (mini.of != n || (mini.was != weight(n) && in.now - mini.when > .5f)) {
+        os::Guard g; mini.of = n; mini.was = weight(n); mini.when = in.now; mini.n = mini.left = 0; u64 rest = 0, by[TYPES] = {}; const auto drop = [&](int c, u64 v) { rest += v; mini.left++; by[nodes[c].type] += v; };
+        for (int c = nodes[n].child; c >= 0; c = nodes[c].next) {
+            const u64 v = nodes[c].mark == GONE ? 0 : weight(c); if (!v) continue;
+            int i = mini.n < 17 ? mini.n++ : 17; if (i == 17) { if (mini.size[16] >= v) { drop(c, v); continue; } drop(mini.kid[16], mini.size[16]); i = 16; }
+            for (; i > 0 && mini.size[i - 1] < v; i--) { mini.size[i] = mini.size[i - 1]; mini.kid[i] = mini.kid[i - 1]; }
+            mini.size[i] = v; mini.kid[i] = c;
+        }
+        mini.kind = DIR; for (int t = 0; t < (int)TYPES; t++) if (by[t] > by[mini.kind]) mini.kind = (Type)t;
+        if (rest) { int i = mini.n++; for (; i > 0 && mini.size[i - 1] < rest; i--) { mini.size[i] = mini.size[i - 1]; mini.kid[i] = mini.kid[i - 1]; } mini.size[i] = rest; mini.kid[i] = -1; }
+    }
+    for (int i = 0; i < mini.n; i++) if (mini.kid[i] >= 0 && nodes[mini.kid[i]].mark == GONE) { mini.was = ~0ull; mini.when = -9; }
+    if (mini.n) mini_part(r.inset(1), 0, mini.n); else folder_icon(r.x + r.w / 2, r.y + r.h / 2, .5f);
+}
+static void picture(Rect r, int n) {
+    gfx::rect(r, 8, DARK); const Node& f = nodes[n]; if (f.kin >= 0) { mini_map(r, n); return; }
+    static int asked = -1, seen_ = -1; static float since, born; if (asked != n) { asked = n; since = in.now; }
+    const bool rest = n == sel || in.now - since > .08f; int pw = 0, ph = 0; u32 version = 0; const u32* px = os::preview(n, pw, ph, version, rest); if (!rest) wait_for(.09f);  // проносясь мышью над картой, картинки не просим
+    if (!px) { seen_ = -1; file_icon(f.type, color_of(n), r.x + r.w / 2, r.y + r.h / 2, false, 3.2f); return; }
+    if (seen_ != n) { seen_ = n; born = in.now; }
+    const float k = min(1.f, min((r.w - 8) / (float)pw, (r.h - 8) / (float)ph)), tw = (float)pw * k, th = (float)ph * k, t = calm ? 1 : min(1.f, (in.now - born) * 7 + .15f); if (t < 1) repaint = true;
+    gfx::image(px, pw, ph, {r.x + (r.w - tw) / 2, r.y + (r.h - th) / 2, tw, th}, true, version, t);
+}
+static Str<400> short_path(const char* s, float size, float room) {  // «D:\\…\\Монтаж»: начало и конец важнее середины
+    const int n = len(s); if (n < 300 && gfx::width(s, size, 500) <= room) return Str<400>(s);
+    for (const char* q = s + (s[0] && s[1] == ':' ? 3 : 1); *q; q++) if (*q == '\\' && n - (int)(q - s) < 200) { Str<400> t; if (s[1] == ':') t.add(s[0]).add(":\\"); t.add("…").add(q); if (gfx::width(t.s, size, 500) <= room) return t; }
+    const char* name = s; for (const char* q = s; *q; q++) if (*q == '\\' && q[1]) name = q + 1;
+    return Str<400>(name);
+}
+static bool lies_in(int n, Path& p) { return n > 0 && n != root && path_of(nodes[n].parent, p) && p.n; }  // где лежит. У открытой папки путь и так сверху
+static float details_height(int n, bool shot) { const char* what = about(n); Path p; return 138.f + (lies_in(n, p) ? 17 : 0) + (what ? (float)rows_of(what, 218, 12, 3) * 17 + 3 : 0) + (shot ? SHOT : 0); }
+static void details(Rect r, int n, bool shot) {
+    gfx::rect(r, 13, CARD); const float x = r.x + 14, box = r.w - 28; float y = r.y + 21; const Node& f = nodes[n]; const bool dir = f.kin >= 0;
+    if (shot && r.h > 230) { picture({r.x + 10, r.y + 10, r.w - 20, SHOT - 10}, n); y += SHOT; }
+    file_icon(f.type, color_of(n), x + 9, y); put(title_of(n), x + 28, y, 14.5f, 700, WHITE, LEFT, box - 28); if (Path p; lies_in(n, p)) { y += 19; put(short_path(p.s, 12, box - 28).s, x + 28, y, 12, 500, QUIET); y -= 2; } y += 29;
     const Label size = human(weight(n)); put(size.s, x, y, 23, 700, WHITE); put(percent(share(weight(n), weight(root))).s, x + gfx::width(size.s, 23, 700) + 10, y + 3, 13, 600, MUTED); y += 25;
     const char* state = f.flag & LINKED ? T("второе имя файла, место уже посчитано") : f.flag & CLOUD ? T("лежит в облаке, места не занимает") : f.flag & CLOSED ? T("Windows сюда не пускает") : nullptr;
     put(state ? state : dir ? many(files_in(n), "файл|файла|файлов").s : Label(T(TYPE[f.type].title)).add(", ").add(ago(f.day).s).s, x, y, 12.5f, 500, MUTED, LEFT, box); y += 18;
-    if (const char* what = about(n)) y = wrap(what, x, y, box, 12, QUIET, 3) + 3;
-    const char* no = n > 0 ? blocked(n) : nullptr; const Rect a = {x - 2, y, box / 2 - 1, 34}, b = {x + box / 2 + 3, y, box / 2 - 1, 34};
+    const float low = r.y + r.h - 45; if (const char* what = about(n)) if (const int rows = min(3, (int)((low - y + 5) / 17)); rows > 0) wrap(what, x, y, box, 12, QUIET, rows);
+    const char* no = n > 0 ? blocked(n) : nullptr; const Rect a = {x - 2, low, box / 2 - 1, 34}, b = {x + box / 2 + 3, low, box / 2 - 1, 34};
     if (button(a, T("Показать"), 0, !os::demo || n > 0)) { Path p; if (path_of(n, p)) os::show(p.s); } tip(a, T("Открыть в Проводнике")); if (button(b, T(piled(n) ? "Вернуть" : "В стопку"), 0, n > 0 && !no)) toggle(n); if (no) tip(b, no);
+}
+static int spoken_of(Rect m) {  // о чём сейчас рассказывает панель
+    static float mx, my, left; static int last = -1; static bool byKeys; if (in.x != mx || in.y != my) { mx = in.x; my = in.y; byKeys = false; }
+    if (in.key >= KEY_LEFT && in.key <= KEY_DOWN) byKeys = true;  // стрелками ушли от того, что под мышью
+    if (pointed >= 0 && gone(pointed)) pointed = -1;
+    if (pointed >= 0) return pointed;
+    if (hot >= 0) { last = hot; left = in.now; } else if (last >= 0 && last < count && !gone(last) && over(m) && in.now - left < .15f) { wait_for(.15f); return last; }  // щель между плитками
+    return hot >= 0 && !(byKeys && sel >= 0) ? hot : sel >= 0 ? sel : root;
 }
 static float legend(Rect r, bool strip, float limit) {
     const TypeInfo* info = look.byAge ? AGE : TYPE; const Mix& m = filter.wordCount || filter.least || filter.most || filter.older || filter.newer ? mix_of(root) : whole[nodes[root].kin]; const u64* sums = look.byAge ? m.age : m.type; int order[TYPES], n = 0; const int chosen = look.byAge ? filter.age : filter.type;
@@ -115,20 +169,23 @@ static float extra_row(Rect r, const char* name, u64 size, bool& on, const char*
     const bool shown = on && view == TILES; glyph(EYE, r.x + 6, r.y + 12.5f, shown ? SUN : lit ? MUTED : rgb(0x4b535f)); put(name, r.x + 19, r.y + 12, 13, 600, shown ? TEXT : MUTED); put(human(size).s, r.x + r.w, r.y + 12, 12.5f, 500, MUTED, RIGHT); tip(cell, hint); if (hit(cell)) { on = !shown; if (view != TILES) view = TILES; redraw(); }
     return r.y + 27;
 }
-static void side_panel(Rect r) {
-    const int n = sel >= 0 && (hot < 0 || view == LIST) ? sel : hot >= 0 ? hot : root; const float tall = glide(key("details"), details_height(n, n == sel), 16), bottom = r.y + r.h; details({r.x, r.y, r.w, tall}, n, n == sel);
+static void side_panel(Rect r, Rect m) {
+    static float want = 0, room_; const float bottom = r.y + r.h; const int n = spoken_of(m); const bool shot = r.h > 470 || nodes[n].kin < 0, aiming = over({r.x - 8, r.y, r.w + 16, r.h}) && room_ == r.h;
+    if (!aiming || want <= 0) { want = details_height(n, shot); room_ = r.h; }  // пока целятся в строку ниже, панель не меняет высоту
+    const float tall = glide(key("details"), want, 16); details({r.x, r.y, r.w, tall}, n, shot);
     float y = r.y + tall + 12; const int was = look.byAge; look.byAge = segments(r.x + r.w - 4, y, MODES, 2, look.byAge, true); put(T("Из чего"), r.x + 12, y + 16, 13.5f, 700, WHITE, LEFT, r.w - segments_width(MODES, 2) - 24); if (was != look.byAge) { Filter f = filter; if (f.type >= 0 || f.age >= 0) { f.type = f.age = -1; apply_filter(f, filterText.s); } redraw(); }
     y = legend({r.x + 12, y + 43, r.w - 24, 0}, false, bottom) + 2;
     if (root == 0 && disk.total && !os::scanning() && !filtered) {
         if (y + 27 < bottom) y = extra_row({r.x + 12, y, r.w - 24, 0}, T("Свободно"), free_space(), showFree, T("Показать плиткой на карте"));
         if (const u64 u = unseen(); u > disk.used / 200 && y + 27 < bottom) { bool open = showHidden; y = extra_row({r.x + 12, y, r.w - 24, 0}, T("Не видно"), u, open, T("Занято, но файлов там не видно. Нажми, чтобы узнать больше")); if (open != showHidden) { showHidden = open; if (open) modal_want = ADMIN; redraw(); } }
     }
-    y += 10; if (!topCount || y + 54 > bottom) return;
+    y += 10; const int was_ = pointed; pointed = -1; if (!topCount || y + 54 > bottom) { if (was_ >= 0) repaint = true; return; }
     put(T("Самое тяжёлое"), r.x + 12, y + 7, 13.5f, 700, WHITE); y += 24;
     for (int i = 0; i < topCount && y + 24 < bottom; i++, y += 27) {
         const int f = top[i]; if (gone(f)) continue;
-        const Rect line = {r.x + 4, y - 4, r.w - 8, 26}; if (over(line)) { gfx::rect(line, 7, CARD); if (in.menu) open_file_menu(f); } const Label size = human(nodes[f].size); const float sw = gfx::width(size.s, 12.5f, 600); file_icon(nodes[f].type, color_of(f), r.x + 20, y + 9); put(title_of(f), r.x + 36, y + 8, 12.5f, 500, sel == f ? SUN : piled(f) ? QUIET : TEXT, LEFT, r.w - sw - 58); put(size.s, r.x + r.w - 12, y + 8, 12.5f, 600, MUTED, RIGHT); if (hit(line)) sel = sel == f ? -1 : f;
+        const Rect line = {r.x + 4, y - 4, r.w - 8, 26}; if (over(line)) { gfx::rect(line, 7, CARD); pointed = f; if (in.menu) open_file_menu(f); } const Label size = human(nodes[f].size); const float sw = gfx::width(size.s, 12.5f, 600); file_icon(nodes[f].type, color_of(f), r.x + 20, y + 9); put(title_of(f), r.x + 36, y + 8, 12.5f, 500, sel == f ? SUN : piled(f) ? QUIET : TEXT, LEFT, r.w - sw - 58); put(size.s, r.x + r.w - 12, y + 8, 12.5f, 600, MUTED, RIGHT); if (hit(line)) sel = sel == f ? -1 : f;
     }
+    if (pointed != was_) repaint = true;
 }
 
 // ---------- Страница карты ----------
@@ -150,7 +207,7 @@ static void map_page(Rect a) {
         static const char* const SAY[] = {"Клик раскрывает папку, двойной заходит внутрь, колесо приближает, правая кнопка открывает меню", "Клик раскрывает папку, двойной заходит внутрь, правая кнопка открывает меню", "Клик раскрывает папку, двойной заходит внутрь", "Клик раскрывает папку"};
         const char *s = "", *ok = T("Понятно"); const float bw = gfx::width(ok, 12.5f, 600) + 20, room = m.w - bw - 20; float tw = 0; for (const char* v : SAY) { s = T(v); tw = gfx::width(s, 12.5f, 500); if (tw <= room) break; }
         tw = min(tw, room); put(s, m.x + 6, low + 11, 12.5f, 500, MUTED, LEFT, tw + 2); const Rect b = {m.x + 14 + tw, low - 1, bw, 25}; gfx::rect(b, 8, over(b) ? CARD3 : CARD2); put(ok, b.x + bw / 2, b.y + 12, 12.5f, 600, WHITE, CENTER); if (hit(b)) { knowsMap = true; redraw(); } low += 30; }
-    if (panel) side_panel({a.x + a.w - side - 10, y, side, a.y + a.h - y - 10}); else { const float mw = segments_width(MODES, 2); const int was = look.byAge; look.byAge = segments(a.x + a.w - 14, low - 4, MODES, 2, look.byAge, true); if (was != look.byAge) redraw(); if (!empty) legend({a.x + 14, low - 1, a.w - 40 - mw, 26}, true, 0); }
+    if (panel) { hovered = -1; side_panel({a.x + a.w - side - 10, y, side, a.y + a.h - y - 10}, m); } else { const float mw = segments_width(MODES, 2); const int was = look.byAge; look.byAge = segments(a.x + a.w - 14, low - 4, MODES, 2, look.byAge, true); if (was != look.byAge) redraw(); if (!empty) legend({a.x + 14, low - 1, a.w - 40 - mw, 26}, true, 0); }
 }
 
 // ---------- Боковая панель и меню дисков ----------

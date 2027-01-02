@@ -195,11 +195,15 @@ static void tiles_page(Rect m) {
     if (fade < 1) for (int i = 0; i < ghostCount; i++) if (ghosts[i].born == 0) draw_tile(ghosts[i], between(ghosts[i].r, ghosts[i].from, t), 1 - t * 1.5f, false);
     for (int i = 0; i < tileCount; i++) { const Tile& c = tiles[i]; const float k = ripe(c); draw_tile(c, k < 1 ? between(c.from, c.r, k) : c.r, k < 1 && (fresh || c.born > 1) ? k : 1, i == at); }
     for (int i = 0; i < blinkCount; i++) { const float age = in.now - blinks[i].from; if (age > 1.4f || calm) { blinks[i] = blinks[--blinkCount]; i--; continue; } if (blinks[i].tile >= 0 && blinks[i].tile < tileCount) outline(tiles[blinks[i].tile], rgba(0xf6c445, .9f * (1 - age / 1.4f))); repaint = true; }
-    if (fade >= 1) { if (sel >= 0) if (const Tile* s = tile_of(sel)) outline(*s, SUN); if (at >= 0) outline(tiles[at], rgba(0xffffff, .8f)); }
+    if (fade >= 1) {
+        for (int p = pointed; p >= 0 && p != root; p = nodes[p].parent) if (const Tile* s = tile_of(p)) { outline(*s, rgba(0xffffff, .8f)); break; }  // где на карте то, что под мышью в «Самом тяжёлом»
+        if (sel >= 0) if (const Tile* s = tile_of(sel)) outline(*s, SUN);
+        if (at >= 0) outline(tiles[at], rgba(0xffffff, .8f));
+    }
     gfx::unclip(); if (!over(m)) return;
     if (in.ctrl && in.wheel != 0) { look.detail = clamp(look.detail + (in.wheel > 0 ? 1 : -1), 1, DETAILS); redraw(); return; }
     const int was = root; zoom(at >= 0 && tiles[at].kind < FREE ? tiles[at].node : -1); if (at < 0 || root != was) return;
-    const Tile c = tiles[at]; const Rect r = on_board(c); if (c.kind < REST) hot = c.node;
+    const Tile c = tiles[at]; const Rect r = on_board(c); if (c.kind < FREE) hot = c.node;
     if (c.kind < FREE && in.menu) { open_file_menu(c.node); return; }  // у мелочи меню её папки
     if ((c.kind == SHUT || c.kind == SINGLE) && r.w >= 58 && r.h >= 42) {  // плюс в углу: сразу в стопку
         const bool mine = nodes[c.node].mark == PILED; const Rect b = {r.x + r.w - 29, r.y + 5, 24, 24}; if (!mine && !piled(c.node)) { const bool lit = over(b); gfx::rect(b, 7, lit ? SUN : rgba(0x101317, .8f)); glyph(PLUS, b.x + 12, b.y + 12, lit ? INK : WHITE); }

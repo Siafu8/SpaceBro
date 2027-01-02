@@ -97,6 +97,20 @@ void find_copies() {
         copies[at] = c;
     }
 }
+// Картинки выдуманных фотографий и роликов: небо, солнце и горы, у каждого файла свои.
+const u32* picture(int n, int& w, int& h, u32& version) {
+    static u32 px[256 * 160]; static int of = -1; static u32 made; const Type t = nodes[n].type; if (t != IMAGE && t != VIDEO) return nullptr;
+    w = 240; h = t == VIDEO ? 135 : 160; version = made; if (of == n) return px;
+    static const int SKY[][4] = {{0x2b3a67, 0xf2a65a, 0xffe6b0, 0x1c2238}, {0x5aa9e6, 0xd7efff, 0xffffff, 0x2f5d50}, {0x10152b, 0x3f3d78, 0xf4f1de, 0x0b0e1d}, {0xf7797d, 0xfbd786, 0xfff6d6, 0x4a2c4f}, {0x7fc8a9, 0xe9f5db, 0xfffbe6, 0x24523b}, {0x3c6e91, 0xbcd4de, 0xfdfdfd, 0x22333b}};  // верх неба, низ, солнце, земля
+    u32 k = ((u32)n + 7) * 2654435761u | 1; const auto roll = [&](int most) { k ^= k << 13; k ^= k >> 17; k ^= k << 5; return (float)(k % (u32)most); };
+    const int* c = SKY[(int)roll(6)]; const float sx = 30 + roll(180), sy = 22 + roll(44), sr = 9 + roll(12); float phase[3], wave[3]; for (int i = 0; i < 3; i++) { phase[i] = roll(628) / 100; wave[i] = .014f + roll(18) / 1000; }
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        const float dx = (float)x - sx, dy = (float)y - sy, fx = (float)x; u32 at = dx * dx + dy * dy < sr * sr ? rgb(c[2]) : blend(rgb(c[0]), rgb(c[1]), min(1.f, (float)y / (float)h * 1.5f));
+        for (int i = 0; i < 3; i++) if ((float)y > (float)h * (.56f + .15f * (float)i) - 13 * (sine(fx * wave[i] + phase[i]) + .45f * sine(fx * wave[i] * 2.7f + phase[i] * 3))) at = blend(rgb(c[1]), rgb(c[3]), .42f + .27f * (float)i);
+        px[y * w + x] = at >> 24 | (at >> 16 & 255) << 8 | (at >> 8 & 255) << 16 | 0xff000000u;
+    }
+    of = n; version = ++made; return px;
+}
 }
 
 #ifdef DEMO
@@ -154,7 +168,7 @@ void open_bin() { demo::ask("корзина", nullptr); }
 bool empty_bin(const char* root) { demo::ask("очистить", root); return false; }
 u64 bin_size(const char*) { return 3ull << 30; }
 void open_settings(const char* page) { demo::ask("настройки", page); }
-const u32* preview(int, int&, int&, u32&) { return nullptr; }
+const u32* preview(int n, int& w, int& h, u32& version, bool) { return demo::picture(n, w, h, version); }
 u64 length_of(int n) { return nodes[n].size; }
 void peek(const char*, void (*)(void*, const char*, bool), void*) {}
 bool pick_folder(Label& out) { out = demo::picked; return out.n > 0; }

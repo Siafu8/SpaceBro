@@ -38,7 +38,8 @@ finish() { for r in "${runs[@]}"; do wait "${r%%:*}" || { code=1; echo "не п�
 case $what in all|exe) finish; start exe $O/exe.exe "$W\\exe" $O/ready/SpaceBro.exe $O/fake.dll;; esac
 case $what in all) finish;; esac  # окно и деревья нагружают процессор, поэтому после диска
 case $what in all|many) for i in 0 1 2; do start many-$i $O/many.exe $i 3; done;; esac
-case $what in all|ui) for i in 0 1 2; do start ui-$i $O/ui.exe $i 3; done;; esac
+[ $what = ui ] && N=6 || N=3  # окно отдельно: работает в шесть рук, вместе с деревьями в три, чтобы не перегружать компьютер
+case $what in all|ui) for ((i = 0; i < N; i++)); do start ui-$i $O/ui.exe $i $N; done;; esac
 finish; cat "$T"/*.txt | grep -v '^проверок'
 grep -h '^проверок' "$T"/*.txt | awk '{n += $2; bad += $4} END {printf "ВСЕГО проверок %d, ошибок %d\n", n, bad}'
 case "$T" in C:/Temp/siafu-space-test-[0-9]*) rm -rf "$T";; esac

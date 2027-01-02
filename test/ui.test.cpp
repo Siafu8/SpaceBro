@@ -120,6 +120,19 @@ static void piling() {
     open_window(1280, 780, RU, true); { const int d = ::find_path("D:\\Игры\\Песочница"), f = nodes[d].child; sel = f; key_(KEY_DEL); CHECK(pileCount == 1); sel = d; key_(KEY_DEL); ok(pileCount == 1 && pile[0] == d && nodes[f].mark == NONE, "папка забрала своё содержимое"); sel = f; key_(KEY_DEL); ok(pileCount == 1 && toast.n, "файл из папки, которая уже в стопке: %s", toast.s); }
     group("Стопка: папку удалили раньше нас"); open_window(1280, 780, RU, true); demo::slow = 1;
     { const int d = ::find_path("D:\\Temp"), f = nodes[d].child; const u64 was = nodes[0].size, lost = nodes[d].size; sel = f; key_(KEY_DEL); CHECK(pileCount == 1); away(); CHECK(tap("В корзину")); hand.key = KEY_ENTER; frame(); frame(); CHECK(busy_removing()); nodes[d].mark = GONE; detach_gone(&d, 1); rest(); ok(nodes[0].size == was - lost && faults().empty(), "размер диска %s, а надо %s. %s", human(nodes[0].size).s, human(was - lost).s, faults().c_str()); }
+    open_window(1280, 780, RU, true); { const int d = ::find_path("D:\\Temp"), f = nodes[d].child; sel = f; key_(KEY_DEL); CHECK(pileCount == 1 && nodes[f].mark == PILED); nodes[d].mark = GONE; detach_gone(&d, 1); prune(); redraw(); rest(); ok(!pileCount && !pileSize && nodes[f].mark == NONE && faults().empty(), "файл ждал в стопке, а его папку стёрли: %s", faults().c_str()); }
+}
+static void hovering() {
+    group("Правая панель: рассказывает о том, что под мышью"); open_window(1280, 780, RU, true); away();
+    ok(has("Диск D") && shown("Показать"), "мышь в стороне: панель об открытой папке");
+    int files = 0, dirs = 0; for (int i = 0; i < tileCount && files + dirs < 24; i++) {
+        const Tile t = tiles[i]; if (t.kind >= REST || t.node <= 0 || t.r.w < 30 || t.r.h < 30 || gone(t.node)) continue; const bool dir = nodes[t.node].kin >= 0; (dir ? dirs : files)++;
+        hand.x = t.r.x + board.x + 9; hand.y = t.r.y + board.y + 9; rest(); if (hot != t.node) continue;
+        ok(has(human(weight(t.node)).s), "%s: размер в панели", name_of(t.node)); ok(sel < 0, "наведение ничего не выбирает");
+    }
+    ok(files > 3 && dirs > 3, "на карте навели на %d файлов и %d папок", files, dirs);
+    away(); ok(has("Диск D"), "мышь ушла: снова об открытой папке");
+    { const int n = ::find_path("D:\\Видео"); CHECK(n > 0); sel = nodes[n].child; redraw(); rest(); ok(shown(name_of(sel)) || has(name_of(sel)), "выбранное остаётся в панели, когда мышь ушла"); }
 }
 static void filtering() {
     group("Поиск и фильтр"); const auto mine = [](const char* end, u64 least) { u64 s = 0; int n = 0; for (int i = 0; i < count; i++) if (nodes[i].kin < 0 && !gone(i) && nodes[i].size >= least && has_letters(name_of(i), end)) { s += nodes[i].size; n++; } return std::pair<u64, int>(s, n); };
@@ -198,5 +211,5 @@ static void wild() {
 static void crash(int) { printf("УПАЛО: %s, сеанс %d, кадр %d, окно %gx%g\n", groups.empty() ? "начало" : groups.back().name, session, frames, W, H); fflush(stdout); _Exit(3); }
 int wmain(int argc, wchar_t** argv) {
     for (const int s : {SIGILL, SIGSEGV, SIGFPE, SIGABRT}) signal(s, crash); setvbuf(stdout, nullptr, _IOFBF, 1 << 16); if (argc > 2) { myPart = _wtoi(argv[1]); allParts = max(1, _wtoi(argv[2])); } hand.now = 1;
-    void (*const PARTS[])() = {beginning, mapping, piling, filtering, advising, listing, remembering}; for (int i = 0; i < 7; i++) if (i % allParts == myPart) { dice.seed(500u + (unsigned)i); PARTS[i](); } looking(); wild(); return finish_tests();
+    void (*const PARTS[])() = {beginning, mapping, piling, filtering, advising, listing, remembering, hovering}; for (int i = 0; i < 8; i++) if (i % allParts == myPart) { dice.seed(500u + (unsigned)i); PARTS[i](); } looking(); wild(); return finish_tests();
 }

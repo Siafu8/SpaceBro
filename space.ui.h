@@ -84,18 +84,19 @@ static void drive_icon(float x, float y, bool usb, u32 c) {
     gfx::stroke({x - 9, y - 7, 18, 14}, 3.5f, 1.8f, c); gfx::line(x - 8, y + 2, x + 8, y + 2, 1.6f, c); gfx::rect({x + 3, y + 3.5f, 2.6f, 2.6f}, 1.3f, c);
 }
 static void folder_icon(float x, float y, float a) { gfx::rect({x - 8, y - 6.5f, 7.5f, 5}, 1.8f, faint(rgb(0xd9a92f), a)); gfx::rect({x - 8, y - 4.5f, 16, 11}, 2.4f, faint(SUN, a)); }
-static void file_icon(Type t, u32 c, float x, float y, bool back = true) {  // значок 20×20 с центром в x, y
+static void file_icon(Type t, u32 c, float x, float y, bool back = true, float k = 1) {  // значок 20×20 с центром в x, y. k: во сколько раз крупнее
     if (t == DIR) { folder_icon(x, y, (float)(c & 255) / 255); return; }
     if (back) gfx::rect({x - 9, y - 9, 18, 18}, 5, faint(c, .2f * (float)(c & 255) / 255));
-    const auto l = [&](float a, float b, float d, float e, float t = 1.6f) { gfx::line(x + a, y + b, x + d, y + e, t, c); };
+    const auto l = [&](float a, float b, float d, float e, float t = 1.6f) { gfx::line(x + a * k, y + b * k, x + d * k, y + e * k, t * k, c); if (k > 2) for (int i = 0; i < 2; i++) gfx::rect({x + (i ? d : a) * k - t * k / 2, y + (i ? e : b) * k - t * k / 2, t * k, t * k}, t * k / 2, c); };  // у крупного значка концы круглые, иначе видны щели на углах
+    const auto box = [&](float a, float b, float d, float e, float r) { gfx::rect({x + a * k, y + b * k, d * k, e * k}, r * k, c); }; const auto frame = [&](float a, float b, float d, float e, float r, float t) { gfx::stroke({x + a * k, y + b * k, d * k, e * k}, r * k, t * k, c); };
     if (t == VIDEO) for (int i = 0; i < 5; i++) l(-2.6f + (float)i * 1.4f, -4.6f + (float)i * .98f, -2.6f + (float)i * 1.4f, 4.6f - (float)i * .98f, 1.7f);
-    if (t == AUDIO) { l(-1.6f, 3, -1.6f, -4); l(3.6f, 2, 3.6f, -5); l(-1.6f, -4, 3.6f, -5, 2.2f); gfx::rect({x - 5, y + 1.6f, 4.2f, 3.6f}, 1.8f, c); gfx::rect({x + .2f, y + .6f, 4.2f, 3.6f}, 1.8f, c); }
-    if (t == IMAGE) { gfx::rect({x + 1.6f, y - 4.8f, 3.2f, 3.2f}, 1.6f, c); l(-5.4f, 4.4f, -1.6f, -.8f); l(-1.6f, -.8f, 1.4f, 2.8f); l(1.4f, 2.8f, 3, 1.2f); l(3, 1.2f, 5.4f, 4.4f); l(-5.4f, 4.4f, 5.4f, 4.4f); }
+    if (t == AUDIO) { l(-1.6f, 3, -1.6f, -4); l(3.6f, 2, 3.6f, -5); l(-1.6f, -4, 3.6f, -5, 2.2f); box(-5, 1.6f, 4.2f, 3.6f, 1.8f); box(.2f, .6f, 4.2f, 3.6f, 1.8f); }
+    if (t == IMAGE) { box(1.6f, -4.8f, 3.2f, 3.2f, 1.6f); l(-5.4f, 4.4f, -1.6f, -.8f); l(-1.6f, -.8f, 1.4f, 2.8f); l(1.4f, 2.8f, 3, 1.2f); l(3, 1.2f, 5.4f, 4.4f); l(-5.4f, 4.4f, 5.4f, 4.4f); }
     if (t == DOC) { l(-4, -3.6f, 4, -3.6f); l(-4, 0, 4, 0); l(-4, 3.6f, 1, 3.6f); }
     if (t == CODE) { l(-2, -3.8f, -5.2f, 0); l(-5.2f, 0, -2, 3.8f); l(2, -3.8f, 5.2f, 0); l(5.2f, 0, 2, 3.8f); }
-    if (t == ARCHIVE) { for (int i = 0; i < 4; i++) l(i & 1 ? 0 : -2.4f, -4.6f + (float)i * 2.4f, i & 1 ? 2.4f : 0, -4.6f + (float)i * 2.4f, 1.8f); gfx::stroke({x - 2.4f, y + 2.6f, 4.8f, 3.6f}, 1.2f, 1.4f, c); }
-    if (t == APP) { gfx::stroke({x - 5.4f, y - 5, 10.8f, 10}, 2, 1.6f, c); l(-4.6f, -1.9f, 4.6f, -1.9f); }
-    if (t == SYSTEM) { gfx::stroke({x - 3.4f, y - 3.4f, 6.8f, 6.8f}, 3.4f, 1.8f, c); for (int i = 0; i < 8; i++) { const float a = (float)i * PI / 4, s = sine(a), k = cosine(a); l(s * 4, k * 4, s * 5.8f, k * 5.8f, 1.9f); } }
+    if (t == ARCHIVE) { for (int i = 0; i < 4; i++) l(i & 1 ? 0 : -2.4f, -4.6f + (float)i * 2.4f, i & 1 ? 2.4f : 0, -4.6f + (float)i * 2.4f, 1.8f); frame(-2.4f, 2.6f, 4.8f, 3.6f, 1.2f, 1.4f); }
+    if (t == APP) { frame(-5.4f, -5, 10.8f, 10, 2, 1.6f); l(-4.6f, -1.9f, 4.6f, -1.9f); }
+    if (t == SYSTEM) { frame(-3.4f, -3.4f, 6.8f, 6.8f, 3.4f, 1.8f); for (int i = 0; i < 8; i++) { const float a = (float)i * PI / 4, s = sine(a), q = cosine(a); l(s * 4, q * 4, s * 5.8f, q * 5.8f, 1.9f); } }
     if (t == MODEL) { l(0, -5.6f, 5, -2.8f); l(5, -2.8f, 5, 2.8f); l(5, 2.8f, 0, 5.6f); l(0, 5.6f, -5, 2.8f); l(-5, 2.8f, -5, -2.8f); l(-5, -2.8f, 0, -5.6f); l(-5, -2.8f, 0, 0); l(5, -2.8f, 0, 0); l(0, 0, 0, 5.6f); }
     if (t == OTHER) { l(-4, -5.6f, 1.4f, -5.6f); l(1.4f, -5.6f, 4.4f, -2.6f); l(4.4f, -2.6f, 4.4f, 5.6f); l(4.4f, 5.6f, -4, 5.6f); l(-4, 5.6f, -4, -5.6f); }
 }

@@ -167,7 +167,7 @@ void copy_text(const char* s);
 bool system_menu(const char* path, float x, float y);  // родное меню Проводника
 void open_bin(); bool empty_bin(const char* root); u64 bin_size(const char* root);
 void open_settings(const char* page);            // «Параметры» Windows
-const u32* preview(int n, int& w, int& h, u32& version);  // картинка файла, как в Проводнике. nullptr, пока не готова
+const u32* preview(int n, int& w, int& h, u32& version, bool ask = true);  // картинка файла, как в Проводнике. nullptr, пока не готова. ask = false: только то, что уже помним
 u64 length_of(int n);                            // сам файл, без сжатия и округления
 bool pick_folder(Label& out);
 void peek(const char* folder, void (*see)(void* to, const char* name, bool dir), void* to);  // имена в папке, которой нет в дереве

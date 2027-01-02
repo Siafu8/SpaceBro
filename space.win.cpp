@@ -5,7 +5,7 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 
-namespace demo { void fill(const Label* roots, int n); int drives(Drive* out); void find_copies(); }
+namespace demo { void fill(const Label* roots, int n); int drives(Drive* out); void find_copies(); const u32* picture(int n, int& w, int& h, u32& version); }
 
 namespace win {
 int to_utf8(const wchar_t* w, int n, char* out, int cap) {
@@ -408,27 +408,31 @@ void copy_text(const char* s) {
     EmptyClipboard(); if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, WIDE * 2)) { wchar_t* w = (wchar_t*)GlobalLock(h); to_wide(s, w, WIDE); GlobalUnlock(h); if (!SetClipboardData(CF_UNICODETEXT, h)) GlobalFree(h); }
     CloseClipboard();
 }
-// Картинку просим у Проводника в отдельном потоке: на видео он может думать секунду.
-static LONG drawing; static int drawn = -1; static u32 thumb[256 * 256]; static int thumbW, thumbH; static u32 thumbVersion; static wchar_t thumbPath[1300];
+// Картинку просим у Проводника в отдельном потоке: на видео он может думать секунду. Последние помним, к ним часто возвращаются.
+struct Shot { int node, w, h, day; LONG scan; u64 size; u32 version, used; u32 px[256 * 160]; };
+static Shot shots[12], *canvas; static LONG drawing; static wchar_t shotPath[1300];
 static DWORD WINAPI painter(void*) {
-    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); int w = 0, h = 0; IShellItemImageFactory* maker = nullptr; HBITMAP bitmap = nullptr;
-    if (SUCCEEDED(SHCreateItemFromParsingName(thumbPath, nullptr, IID_PPV_ARGS(&maker)))) { if (SUCCEEDED(maker->GetImage({256, 160}, admin() ? SIIGBF_RESIZETOFIT | SIIGBF_ICONONLY : SIIGBF_RESIZETOFIT, &bitmap))) { BITMAP b; if (GetObjectW(bitmap, sizeof b, &b) && b.bmWidth > 0 && b.bmWidth <= 256 && b.bmHeight > 0 && b.bmHeight <= 256) { w = b.bmWidth; h = b.bmHeight; } } maker->Release(); }
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); int w = 0, h = 0; IShellItemImageFactory* maker = nullptr; HBITMAP bitmap = nullptr; u32* px = canvas->px;
+    if (SUCCEEDED(SHCreateItemFromParsingName(shotPath, nullptr, IID_PPV_ARGS(&maker)))) { if (SUCCEEDED(maker->GetImage({256, 160}, admin() ? SIIGBF_RESIZETOFIT | SIIGBF_ICONONLY : SIIGBF_RESIZETOFIT, &bitmap))) { BITMAP b; if (GetObjectW(bitmap, sizeof b, &b) && b.bmWidth > 0 && b.bmWidth <= 256 && b.bmHeight > 0 && b.bmHeight <= 160) { w = b.bmWidth; h = b.bmHeight; } } maker->Release(); }
     if (w) {
-        BITMAPINFO info = {}; info.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0}; HDC dc = GetDC(nullptr); if (!GetDIBits(dc, bitmap, 0, (UINT)h, thumb, &info, DIB_RGB_COLORS)) w = 0;
-        ReleaseDC(nullptr, dc); bool clear = false; for (int i = 0; i < w * h; i++) clear |= thumb[i] >> 24 != 0;
-        for (int i = 0; i < w * h; i++) { const u32 c = thumb[i], rest = clear ? 255 - (c >> 24) : 0; const auto mix = [&](int shift, u32 under) { return min(255u, (c >> shift & 255) + under * rest / 255); }; thumb[i] = mix(16, 0x20) | mix(8, 0x24) << 8 | mix(0, 0x2a) << 16 | 0xff000000u; }
+        BITMAPINFO info = {}; info.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0}; HDC dc = GetDC(nullptr); if (!GetDIBits(dc, bitmap, 0, (UINT)h, px, &info, DIB_RGB_COLORS)) w = 0;
+        ReleaseDC(nullptr, dc); bool clear = false; for (int i = 0; i < w * h; i++) clear |= px[i] >> 24 != 0;
+        for (int i = 0; i < w * h; i++) { const u32 c = px[i], rest = clear ? 255 - (c >> 24) : 0; const auto mix = [&](int shift, u32 under) { return min(255u, (c >> shift & 255) + under * rest / 255); }; px[i] = mix(16, 0x20) | mix(8, 0x24) << 8 | mix(0, 0x2a) << 16 | 0xff000000u; }
     }
     if (bitmap) DeleteObject(bitmap);
-    CoUninitialize(); thumbW = w; thumbH = h; thumbVersion++; InterlockedExchange(&drawing, 0); wake(); return 0;
+    CoUninitialize(); canvas->w = w; canvas->h = h; InterlockedExchange(&drawing, 0); wake(); return 0;
 }
-const u32* preview(int n, int& w, int& h, u32& version) {
-    if (demo || InterlockedCompareExchange(&drawing, 0, 0) || scanning()) return nullptr;
-    if (n != drawn) {
-        drawn = n; thumbW = 0; Path p; if (nodes[n].flag & CLOUD || !path_of(n, p) || p.n > 1190 || !to_wide(p.s, thumbPath, 1300)) return nullptr;  // файл в облаке не трогаем, иначе он начнёт скачиваться
-        static HANDLE h_; drawing = 1; if (!start_thread(h_, painter)) drawing = 0;
-        return nullptr;
+const u32* preview(int n, int& w, int& h, u32& version, bool ask) {
+    static u32 clock; if (demo) return demo::picture(n, w, h, version);
+    if (scanning() || nodes[n].flag & CLOUD) return nullptr;  // файл в облаке не трогаем, иначе он начнёт скачиваться
+    const bool busy_ = InterlockedCompareExchange(&drawing, 0, 0) != 0; Shot* old = shots;
+    for (Shot& s : shots) {
+        if (s.version && s.node == n && s.scan == request && s.size == nodes[n].size && s.day == nodes[n].day) { if (busy_ && canvas == &s) return nullptr; s.used = ++clock; w = s.w; h = s.h; version = s.version; return s.w ? s.px : nullptr; }
+        if (s.used < old->used) old = &s;
     }
-    w = thumbW; h = thumbH; version = thumbVersion; return thumbW ? thumb : nullptr;
+    Path p; if (!ask || busy_ || !path_of(n, p) || p.n > 1190 || !to_wide(p.s, shotPath, 1300)) return nullptr;
+    static HANDLE h_; static u32 made; old->node = n; old->scan = request; old->size = nodes[n].size; old->day = nodes[n].day; old->w = 0; old->version = ++made; old->used = ++clock; canvas = old; drawing = 1; if (!start_thread(h_, painter)) drawing = 0;
+    return nullptr;
 }
 u64 length_of(int n) { static int last = -1; static u64 was; static u32 at; if (demo) return nodes[n].size; if (n == last && at == changes()) return was; last = n; at = changes(); was = nodes[n].size; static wchar_t w[WIDE]; WIN32_FILE_ATTRIBUTE_DATA d; if (long_path(n, w) && GetFileAttributesExW(w, GetFileExInfoStandard, &d)) was = (u64)d.nFileSizeHigh << 32 | d.nFileSizeLow; return was; }
 static int spoken = -1;  // язык из командной строки, нужен для снимков

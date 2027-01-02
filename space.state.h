@@ -5,7 +5,7 @@
 enum Page { MAP, ADVICE, COPIES, GROWN, PAGES };
 enum View { TILES, RINGS, LIST };
 static Page page; static View view; static Look look = {false, 3, 0, 0};
-static int root, sel = -1, hot = -1;                       // открытая папка, выбранное и то, что под мышкой
+static int root, sel = -1, hot = -1, pointed = -1;         // открытая папка, выбранное, то, что под мышкой, и строка «Самого тяжёлого» под мышкой
 static bool ready, picking = true;                         // дерево можно показывать, открыт выбор диска
 enum Modal : u8 { NOTHING, DISK_MENU, FILE_MENU, ASK, REPORT, ADMIN }; static Modal modal;
 static Drive disks[26], disk; static int diskCount; static bool everything;
@@ -104,7 +104,7 @@ static void toggle(int n) {
 static void clear_pile() { while (pileCount) unpile(pileCount - 1); redraw(); }
 static void prune() {  // что исчезло с диска, исчезает из советов, копий и стопки
     for (int a = 0; a < adviceCount; a++) { Advice& v = advice[a]; int k = 0; v.size = 0; for (int i = 0; i < v.count; i++) { const int n = adviceNodes[v.first + i]; if (!gone(n)) { adviceNodes[v.first + k++] = n; v.size += nodes[n].size; } } v.count = k; }
-    if (!busy_removing()) for (int i = pileCount - 1; i >= 0; i--) if (nodes[pile[i]].mark != PILED || gone(nodes[pile[i]].parent)) pile[i] = pile[--pileCount];
+    if (!busy_removing()) for (int i = pileCount - 1; i >= 0; i--) if (nodes[pile[i]].mark != PILED || gone(nodes[pile[i]].parent)) { if (nodes[pile[i]].mark == PILED) nodes[pile[i]].mark = NONE; pile[i] = pile[--pileCount]; }
     pileSize = 0; for (int i = 0; i < pileCount; i++) pileSize += nodes[pile[i]].size;
     for (int i = resultCount - 1; i >= 0; i--) if (gone(results[i])) { for (int k = i + 1; k < resultCount; k++) results[k - 1] = results[k]; resultCount--; }
     if (sel >= 0 && gone(sel)) sel = -1;
@@ -132,7 +132,7 @@ static void take_result() {  // Проводник закончил: убира�
 // ---------- Проверка диска ----------
 static void begin_scan(const Drive& d, bool all = false) {
     if (busy_removing()) { say(T("Секунду, докладываю в корзину")); return; }
-    disk = d; everything = all; picking = ready = false; modal = NOTHING; pileCount = 0; pileSize = 0; root = 0; sel = hot = -1; page = MAP; query.clear(); typing = false; opened = 0; trailCount = trailAt = 0; filter = Filter(); filterBusy = false; topCount = resultCount = 0; searchAt = -1;
+    disk = d; everything = all; picking = ready = false; modal = NOTHING; pileCount = 0; pileSize = 0; root = 0; sel = hot = pointed = -1; page = MAP; query.clear(); typing = false; opened = 0; trailCount = trailAt = 0; filter = Filter(); filterBusy = false; topCount = resultCount = 0; searchAt = -1;
     Label roots[26]; int n = 0; if (all) for (int i = 0; i < diskCount; i++) roots[n++] = disks[i].root; else roots[n++] = d.root;
     os::scan(roots, n); repaint = true;
 }
