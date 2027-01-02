@@ -24,9 +24,9 @@ whole() {
     export SIAFU_SETUP_PROBE="$W\\whole" MSYS_NO_PATHCONV=1; mkdir -p "$T/whole" "$T/temp"; export TEMP="$W\\temp" TMP="$W\\temp"; local at="$T/whole/Где угодно/$NAME" setup="$O/$NAME-Setup.exe"
     if [ -n "$OLD" ]; then  # раньше стояла версия от прежнего установщика: её место в реестре и её программа удаления
         local was="$T/whole/прежняя" key="HKCU\\Software\\SiafuSetupProbe\\$(echo "$W\\whole" | tr '\\:' '--')\\me\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${OLD%%|*}"; mkdir -p "$was/res"; cp $O/app.exe "$was/$NAME.exe"; cp $O/app.exe "$was/${OLD#*|}"; echo старый > "$was/res/old.dat"
-        reg add "$key" /v UninstallString /d "\"$W\\whole\\прежняя\\${OLD#*|}\" /currentuser" /f > /dev/null; reg add "$key" /v DisplayVersion /d 1.1.7 /f > /dev/null
+        reg add "$key" /v UninstallString /d "\"$W\\whole\\прежняя\\${OLD#*|}\" /currentuser" /f > /dev/null; reg add "$key" /v DisplayVersion /d 1.1.7 /f > /dev/null; export SIAFU_OLD_KEY="${key#HKCU\\}"
     fi
-    $setup /S "/D=$W\\whole\\Где угодно\\$NAME"; good $? 0 "код установки"; [ -z "$OLD" ] || { [ -d "$was" ]; good $? 1 "прежняя версия ушла"; }
+    $setup /S "/D=$W\\whole\\Где угодно\\$NAME"; good $? 0 "код установки"; [ -z "$OLD" ] || { [ -d "$was" ]; good $? 1 "прежняя версия ушла"; reg query "$key" > /dev/null 2>&1; good $? 1 "и запись о ней тоже"; }
     good "$(ls "$at" | LC_ALL=C sort | tr '\n' ' ')" "$({ ls $A; echo Uninstall.exe; echo setup.list; } | LC_ALL=C sort | tr '\n' ' ')" "файлы"; good "$(cd $A && find . -type f -exec cmp "{}" "$at/{}" \; 2>&1)" "" "содержимое то же"
     $setup /S; good $? 0 "обновление поверх"; good "$(find "$T/whole" -name "$NAME.exe" | wc -l)" 1 "копия одна"
     "$at/Uninstall.exe" /S; good $? 0 "код удаления"; for i in $(seq 100); do [ -d "$at" ] || break; sleep .1; done; [ -d "$at" ]; good $? 1 "папка ушла"; sleep .5; good "$(ls "$T/temp" | wc -l)" 1 "одна временная копия"; good "$(ls "$T/whole/desktop" "$T/whole/start" 2> /dev/null | grep -c lnk)" 0 "ярлыки ушли"

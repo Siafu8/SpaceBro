@@ -226,10 +226,15 @@ static void kinds(bool all, bool on, const W& exe) {  // «Открыть с п�
     for (const char* p = PRODUCT.kinds; *p;) { Str<24> k("."); while (*p && *p != ' ') k.add(*p++); while (*p == ' ') p++; write(all, app + L"\\SupportedTypes", W(k.s), L""); write(all, can + L"\\FileAssociations", W(k.s), (name + L".File")); }
     write(all, list, name, can);
 }
-static bool drop_old(const W& remover, const W& folder, const wchar_t* spare) {  // прежняя программа удаления сама убирает свои файлы и ярлыки. Ключи те же, с какими её зовёт свой установщик: --updated значит «данные человека не трогать»
-    if (!wait_closed((folder + L"\\") + PRODUCT.exe)) return false;
-    W line = ((W(L"\"") + remover.s) + L"\" /S /KEEP_APP_DATA /currentuser --updated _?=") + folder.s; STARTUPINFOW s = {}; s.cb = sizeof s; PROCESS_INFORMATION p; if (!CreateProcessW(remover, line.s, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, spare, &s, &p)) return true;
-    WaitForSingleObject(p.hProcess, 60000); CloseHandle(p.hThread); CloseHandle(p.hProcess); DeleteFileW(remover); RemoveDirectoryW(folder); return true;
+static int drop_old(const W& remover, const W& folder, const wchar_t* spare) {  // прежняя программа удаления сама убирает свои файлы и ярлыки. Ключи те же, с какими её зовёт свой установщик: --updated значит «данные человека не трогать». Ответ: 1 убрала, 0 не смогла и всё оставила, -1 программу не закрыли
+    const W exe = (folder + L"\\") + PRODUCT.exe, copy = W(spare) + L"\\old-uninstaller.exe"; if (!wait_closed(exe)) return -1;
+    if (!CopyFileW(remover, copy, FALSE)) return 0;  // только копией: свой файл она держит открытым, поэтому из собственной папки не уберёт ничего и молча отступит
+    for (int i = 0; i < 4 && there(exe); i++) {
+        Sleep(i ? 500 : 0); W line = ((W(L"\"") + copy.s) + L"\" /S /KEEP_APP_DATA /currentuser --updated _?=") + folder.s; STARTUPINFOW s = {}; s.cb = sizeof s; PROCESS_INFORMATION p; if (!CreateProcessW(copy, line.s, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, spare, &s, &p)) break;
+        const DWORD w = WaitForSingleObject(p.hProcess, 60000); CloseHandle(p.hThread); CloseHandle(p.hProcess); if (w != WAIT_OBJECT_0) break;
+    }
+    if (there(exe)) return 0;
+    DeleteFileW(remover); RemoveDirectoryW(folder); return 1;
 }
 static int take_files(const W& folder, float from, float span) {  // только файлы из списка. Сколько не поддалось
     Files names = {}; read_list(folder, names); int stuck = 0;
@@ -260,7 +265,7 @@ static DWORD WINAPI install_all(void*) {
         // Список своих файлов и программа удаления: это тот же установщик, но без груза.
         if (!names.add(L"Uninstall.exe") || !save(fresh + L"\\Uninstall.exe", cargo, (DWORD)tail->stub)) return fail("На диске не хватило места. Прежняя версия не тронута.");
         { char* b = (char*)HeapAlloc(GetProcessHeap(), 0, (SIZE_T)(names.n + 2) * 2000); int n = 0; if (!b) return fail("На диске не хватило места. Прежняя версия не тронута."); for (const char* p = PRODUCT.version; *p; p++) b[n++] = *p; b[n++] = '\n'; for (int i = 0; i < names.n; i++) { const Path u = utf(names.name[i]); memcpy(b + n, u.s, (size_t)u.n); n += u.n; b[n++] = '\n'; } const bool ok = save(fresh + L"\\setup.list", b, (DWORD)n); HeapFree(GetProcessHeap(), 0, b); if (!ok) return fail("На диске не хватило места. Прежняя версия не тронута."); }
-        names.add(L"setup.list"); read_list(folder, before); if (old_) { at(.87f, "Убираю прежнюю версию"); if (!drop_old(oldRemover, oldAt, stage)) return fail("Остановлено. Ничего не изменилось."); make_dirs(folder); }
+        names.add(L"setup.list"); read_list(folder, before); if (old_) { at(.87f, "Убираю прежнюю версию"); const int gone_ = drop_old(oldRemover, oldAt, stage); if (gone_ < 0) return fail("Остановлено. Ничего не изменилось."); if (!gone_ && same(oldAt, folder)) return fail("Не смог заменить файлы: их держит другая программа. Прежняя версия не тронута."); make_dirs(folder); }
         if (!wait_closed(exe)) return fail("Остановлено. Ничего не изменилось.");
         at(.88f, "Ставлю на место"); int moved = 0; bool good = true;
         for (int i = 0; i < names.n && good; i++) good = solid(folder, names.name[i]);

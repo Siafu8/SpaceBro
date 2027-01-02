@@ -91,10 +91,16 @@ static void lines() {
     u64 left = 0; bool closed = true; CHECK(work::room(utf((base + L"\\нет\\такой\\ещё").c_str()).s, left, closed)); CHECK(left > 0 && !closed); CHECK(!work::room("Q:\\нет диска", left, closed) || there(L"Q:\\"));
 }
 static void older() {  // стоит версия от прежнего установщика: её убирает её же программа удаления, потом ставится наша
-    const S one = pack("newer", first()), key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\siafu-old-key"; use(one);
-    for (const bool sameFolder : {false, true}) {
-        const S was = base + (sameFolder ? L"\\Одна\\SiafuSetupTest" : L"\\Старая\\App"), at = sameFolder ? was : base + L"\\Новая\\SiafuSetupTest"; write_all(was + L"\\App.exe", read_all(app)); write_all(was + L"\\res\\old.dat", "старый"); write_all(was + L"\\Uninstall App.exe", read_all(app)); write(false, W(key.c_str()), L"UninstallString", (S(L"\"") + was + L"\\Uninstall App.exe\" /currentuser").c_str()); write(false, W(key.c_str()), L"DisplayVersion", L"1.1.7");
-        work::Found f; work::look(f); CHECK(!f.there && f.old); CHECK(f.version == Str<40>("1.1.7")); CHECK(put(plan_for(at)) == work::DONE); over(); CHECK(holds(tree(at), first())); CHECK(!there(W((was + L"\\Uninstall App.exe").c_str()))); CHECK(!there(W((at + L".siafu-setup").c_str()))); CHECK(!there(W((at + L"\\.siafu-setup").c_str()))); work::look(f); CHECK(f.there && !f.old); work::remove(f, true); finish(); over(); wipe_key(false, W(key.c_str()));
+    const S one = pack("newer", first()), key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\siafu-old-key"; use(one); SetEnvironmentVariableW(L"SIAFU_OLD_KEY", ((probe_key() + L"\\me\\") + key.c_str()).s);
+    for (const bool sameFolder : {false, true}) for (const bool busy : {false, true}) {  // busy: файл прежней версии держит другая программа
+        const S was = base + (sameFolder ? L"\\Одна\\SiafuSetupTest" : L"\\Старая\\App"), at = sameFolder ? was : base + L"\\Новая\\SiafuSetupTest"; write_all(was + L"\\App.exe", read_all(app)); write_all(was + L"\\res\\old.dat", "старый"); write_all(was + L"\\res\\глубже\\ещё.dat", "старый"); write_all(was + L"\\Uninstall App.exe", read_all(app)); write(false, W(key.c_str()), L"UninstallString", (S(L"\"") + was + L"\\Uninstall App.exe\" /currentuser").c_str()); write(false, W(key.c_str()), L"DisplayVersion", L"1.1.7"); const Tree whole = tree(was);
+        work::Found f; work::look(f); CHECK(!f.there && f.old); CHECK(f.version == Str<40>("1.1.7"));
+        if (busy) {
+            const HANDLE h = CreateFileW((was + L"\\res\\old.dat").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); CHECK(h != INVALID_HANDLE_VALUE); CHECK(put(plan_for(at)) == (sameFolder ? work::FAILED : work::DONE)); over(); CloseHandle(h);
+            CHECK(tree(was) == whole); CHECK(value(key.c_str(), L"DisplayVersion", false) == L"1.1.7"); work::look(f); CHECK(f.there == !sameFolder); if (!sameFolder) CHECK(holds(tree(at), first()));  // прежняя цела вместе со своей программой удаления, и следующая установка её уберёт
+        }
+        CHECK(put(plan_for(at)) == work::DONE); over(); CHECK(holds(tree(at), first())); CHECK(!tree(at).count(L"res\\old.dat") && !tree(at).count(L"res\\глубже\\ещё.dat")); if (!sameFolder) CHECK(!there(W(was.c_str()))); CHECK(value(key.c_str(), L"DisplayVersion", false).empty());
+        CHECK(!there(W((was + L"\\Uninstall App.exe").c_str()))); CHECK(!there(W((at + L".siafu-setup").c_str()))); CHECK(!there(W((at + L"\\.siafu-setup").c_str()))); work::look(f); CHECK(f.there && !f.old); work::remove(f, true); finish(); over(); wipe_key(false, W(key.c_str()));
     }
     // Чужая запись под тем же ключом: программа удаления с другим именем не запускается.
     write(false, W(key.c_str()), L"UninstallString", L"\"C:\\Windows\\System32\\notepad.exe\" /S"); write(false, W(key.c_str()), L"DisplayVersion", L"1"); work::Found f; work::look(f); CHECK(!f.old); wipe_key(false, W(key.c_str()));
