@@ -113,11 +113,18 @@ const u32* picture(int n, int& w, int& h, u32& version) {
 }
 }
 
+namespace demo {
+bool installed(const char* path, Label& name) {  // из выдуманных программ на месте только одна, остальные похожи на хвосты
+    const char* at = path; for (const char* p = path; *p; p++) if (*p == '\\' && p[1]) at = p + 1;
+    if (!same(at, "Среда разработки") && !same(at, "Середовище розробки") && !same(at, "Code editor")) return false;
+    name = Label(at); return true;
+}
+}
 #ifdef DEMO
 // Система для проверок окна: те же ответы, что у настоящей, но без единого обращения к диску.
 #include <stdlib.h>
 namespace demo {
-int slow, lively, stubborn;  // файлов за кадр, изменений на сотню кадров, отказов на сотню файлов
+int slow, lively, stubborn, guarded;  // файлов за кадр, изменений на сотню кадров, отказов на сотню файлов, на скольких из сотни не хватит прав
 bool bare; Str<900> asked; Label picked;  // без пути в командной строке. О чём программа попросила Windows. Что человек выбрал в окне Windows
 static int table, kept[32], keptCount; static void ask(const char* what, const char* of) { asked = Str<900>(what).add(" ").add(of ? of : ""); }
 static bool busy, ready = true, early; static float copyWork = -1, binWork = -1; static int removing; static u32 changeCount; static int spots[64], spotCount;
@@ -158,7 +165,10 @@ void watch(bool) {}
 void find_copies() { if (demo::slow) { if (demo::copyWork < 0 && !demo::busy) demo::copyWork = 0; } else { demo::find_copies(); demo::copyWork = 1; } }
 void stop_copies() { demo::copyWork = -1; copiesCount = 0; }
 float copies_progress() { return demo::copyWork; }
-void recycle(const int*, int n) { if (demo::binWork >= 0 || n < 1) return; for (int i = 0; i < n; i++) fates[i] = rnd(100) < demo::stubborn ? (Fate)(1 + rnd(5)) : REMOVED; demo::removing = n; demo::binWork = demo::slow ? 0 : 1; }
+static bool needs_boss(int n) { Path p; return rnd(100) < demo::guarded || (path_of(n, p) && risky_path(p.s)); }  // в папках программ, как и в жизни, нужны права
+void recycle(const int* list, int n, bool boss) { if (demo::binWork >= 0 || n < 1) return; if (boss) demo::ask("права", ""); for (int i = 0; i < n; i++) fates[i] = rnd(100) < demo::stubborn ? (Fate)(1 + rnd(5)) : !boss && needs_boss(list[i]) ? RIGHTS : REMOVED; demo::removing = n; demo::binWork = demo::slow ? 0 : 1; }
+static int weight_; void weigh(const int* list, int n) { weight_ = 0; for (int i = 0; i < n; i++) weight_ += needs_boss(list[i]); } int weighed(bool* sure) { if (sure) *sure = true; return weight_; }
+bool installed(const char* path, Label& name) { return demo::installed(path, name); }
 float recycle_progress() { return demo::binWork; }
 void recycle_done() { demo::binWork = -1; }
 void show(const char* path) { demo::ask("показать", path); }

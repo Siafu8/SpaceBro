@@ -141,7 +141,7 @@ static void details(Rect r, int n, bool shot) {
     put(state ? state : dir ? many(files_in(n), "файл|файла|файлов").s : Label(T(TYPE[f.type].title)).add(", ").add(ago(f.day).s).s, x, y, 12.5f, 500, MUTED, LEFT, box); y += 18;
     const float low = r.y + r.h - 45; if (const char* what = about(n)) if (const int rows = min(3, (int)((low - y + 5) / 17)); rows > 0) wrap(what, x, y, box, 12, QUIET, rows);
     const char* no = n > 0 ? blocked(n) : nullptr; const Rect a = {x - 2, low, box / 2 - 1, 34}, b = {x + box / 2 + 3, low, box / 2 - 1, 34};
-    if (button(a, T("Показать"), 0, !os::demo || n > 0)) { Path p; if (path_of(n, p)) os::show(p.s); } tip(a, T("Открыть в Проводнике")); if (button(b, T(piled(n) ? "Вернуть" : "В стопку"), 0, n > 0 && !no)) toggle(n); if (no) tip(b, no);
+    if (button(a, T("Показать"), 0, !os::demo || n > 0)) { Path p; if (path_of(n, p)) os::show(p.s); } tip(a, T("Открыть в Проводнике")); if (button(b, T(piled(n) ? "Вернуть" : "В стопку"), 0, n > 0 && !no)) toggle(n); if (no) tip(b, no); else if (risky(n)) tip(b, T("Это из папки программ. Перед удалением переспрошу"));
 }
 static int spoken_of(Rect m) {  // о чём сейчас рассказывает панель
     static float mx, my, left; static int last = -1; static bool byKeys; if (in.x != mx || in.y != my) { mx = in.x; my = in.y; byKeys = false; }
@@ -238,7 +238,7 @@ static void sidebar(float wide) {
         if (t) put(size.s, wide - 20, y + 19, 12, 600, p == GROWN ? WARN : GOOD, RIGHT);
         if (hit(r)) open_page((Page)p);
     }
-    languages(x - 6, h - 52); put(T(ABOUT), x, h - 18, 11.5f, 500, QUIET, LEFT, box + 10);
+    languages(x - 6, h - 52); if (os::admin()) { glyph(SHIELD, x + box - 2, h - 42, SUN); tip({x + box - 14, h - 54, 24, 24}, T("Открыта с правами администратора")); } put(T(ABOUT), x, h - 18, 11.5f, 500, QUIET, LEFT, box + 10);
     const float going = os::recycle_progress(), t = glide(key("card"), pileCount ? 1.f : 0, 14); if (t < .02f) return;
     const Rect r = {9, h - 188 + (1 - t) * 40, wide - 18, 124}; if (r.y < first_ + step_ * (float)PAGES) return;
     gfx::rect(r, 13, faint(CARD, t)); if (!pileCount) return;
@@ -260,16 +260,17 @@ static float rise; static Modal shownModal;  // 0..1, как далеко рас
 static float rising() { rise = calm ? 1 : min(1.f, rise + in.dt * 6.5f); if (rise < 1) repaint = true; return ease(rise); }
 static bool dismissed(Rect r) { return (click && !over(r)) || (in.menu && !over(r)) || in.key == KEY_ESC; }
 static void disk_menu() {
-    const int extra = (diskCount > 1) + (os::demo ? 0 : 3); const float x = 9, y = 90, box = min(370.f, w - 16), each = clamp((h - y - 40 - (float)extra * 38) / (float)max(1, diskCount), 34.f, 64.f), tall = 14 + (float)diskCount * each + (float)extra * 38;
+    const bool boss = !os::demo && !os::admin(); const int extra = (diskCount > 1) + (os::demo ? 0 : 3) + boss; const float x = 9, y = 90, box = min(370.f, w - 16), each = clamp((h - y - 64 - (float)extra * 38) / (float)max(1, diskCount), 34.f, 64.f), tall = 14 + (float)diskCount * each + (float)extra * 38;
     const float k = rising(); const Rect r = {x, y - (1 - k) * 10, box, tall * (.6f + .4f * k)}; gfx::rect({r.x - 6, r.y - 2, r.w + 12, r.h + 12}, 20, rgba(0x000000, .28f * k)); gfx::rect(r, 15, faint(PANEL, k)); gfx::stroke(r, 15, 1, faint(EDGE, k)); gfx::clip(r);
     float at = r.y + 7; int act = -1; const Drive* here = everything ? root > 0 ? drive_of(root) : nullptr : nullptr;
     for (int i = 0; i < diskCount; i++, at += each) { const Rect c = {r.x + 7, at, box - 14, each - 5}; drive_card(c, disks[i], everything ? here == &disks[i] : disks[i].root == disk.root, k); if (hit(c)) act = i; }
     const auto line = [&](const char* s, Glyph g, int id, bool on) { const Rect c = {r.x + 7, at, box - 14, 35}; if (over(c)) gfx::rect(c, 9, CARD); glyph(g, c.x + 20, c.y + 17.5f, on ? SUN : MUTED); put(s, c.x + 42, c.y + 17, 13.5f, 600, on ? SUN : TEXT, LEFT, c.w - 54); if (hit(c)) act = id; at += 38; };
     if (diskCount > 1) line(T("Все диски сразу"), DISKS, 100, everything && !root);
     if (!os::demo) { line(T("Выбрать папку"), OPEN_FOLDER, 101, false); line(T("Проверить заново, F5"), AGAIN, 102, false); line(T("Сохранить список в файл, Ctrl+S"), SAVE, 103, false); }
+    if (boss) line(T("Открыть от администратора"), SHIELD, 104, false);
     gfx::unclip(); if (act < 0) { if (dismissed(r)) modal = NOTHING; return; }
     modal = NOTHING; repaint = true;
-    if (act == 101) pick(); else if (act == 102) again(); else if (act == 103) save_list();
+    if (act == 101) pick(); else if (act == 102) again(); else if (act == 103) save_list(); else if (act == 104) as_admin();
     else if (act == 100) { if (everything) { page = MAP; enter(0); } else scan_all(); }
     else if (everything) { for (int c = nodes[0].child; c >= 0; c = nodes[c].next) if (starts(name_of(c), disks[act].root.s)) { page = MAP; enter(c); break; } }  // уже посчитан, открываем сразу
     else if (disks[act].root == disk.root) { page = MAP; enter(0); } else { comeBack.clear(); begin_scan(Drive(disks[act])); }
@@ -293,9 +294,20 @@ static void file_menu() {
 static Rect window_(float box, float tall) {  // окошко посередине
     const float k = rising(); gfx::rect({0, 0, w, h}, 0, rgba(0x0a0c0e, .72f * k)); box = min(box, w - 24); tall = min(tall, h - 20); const Rect r = {(w - box) / 2, (h - tall) / 2 + (1 - k) * 22, box, tall}; gfx::rect(r, 16, faint(CARD, k)); gfx::stroke(r, 16, 1, faint(EDGE, k)); return r;
 }
+// Кто из стопки живёт в папках программ: называю установленные по имени и жду галочку. Список программ читает Windows, поэтому считаю один раз на стопку.
+static struct { u32 sign = 0; int risky = 0, alive = 0; Str<400> names; bool sure = false; float seen_ = -9; } care;
+static void consider() {
+    u32 sign = (u32)pileCount * 2654435761u; for (int i = 0; i < pileCount; i++) sign = (sign ^ (u32)pile[i]) * 16777619u;
+    const bool opened_ = in.now - care.seen_ > .4f; care.seen_ = in.now; if (opened_) care.sure = false;
+    if (!opened_ && sign == care.sign) return;
+    care.sign = sign; care.risky = care.alive = 0; care.names.clear(); os::weigh(pile, pileCount);
+    for (int i = 0; i < pileCount; i++) { Path p; Label name; if (!risky(pile[i]) || !path_of(pile[i], p)) continue; care.risky++; if (care.risky > 40 || !os::installed(p.s, name) || has_letters(care.names.s, name.s)) continue; if (care.alive++ < 3) care.names.add(care.alive > 1 ? ", «" : "«").add(name.s).add("»"); }
+}
 static void ask() {
     if (!pileCount) { modal = NOTHING; return; }
-    const int rows = min(pileCount, max(2, min(8, (int)((h - 220) / 32)))); const Rect r = window_(520, 176 + (float)rows * 32); put(with("Убрать %?", human(pileSize).s).s, r.x + 24, r.y + 34, 21, 700, WHITE); put(os::demo ? T("Это пример, настоящих файлов тут нет.") : T("Всё уйдёт в корзину Windows, оттуда можно вернуть."), r.x + 24, r.y + 62, 13.5f, 500, MUTED, LEFT, r.w - 48);
+    consider(); const int need = os::weighed(); const char* warn = !care.risky ? nullptr : care.alive ? T("Тут есть установленные программы. Их лучше убрать через «Приложения», иначе останутся хвосты") : T("Это из папок программ. В списке установленных их нет, но лучше проверь");
+    const float box = min(520.f, w - 24), warnTall = warn ? (float)(rows_of(warn, box - 74, 13, 3) + (care.alive ? 1 : 0)) * 18 + 20 + 34 : 0, extra = warnTall + (need ? warn ? 30.f : 26.f : 0);
+    const int rows = min(pileCount, max(2, min(8, (int)((h - 220 - extra) / 32)))); const Rect r = window_(520, 176 + (float)rows * 32 + extra); put(with("Убрать %?", human(pileSize).s).s, r.x + 24, r.y + 34, 21, 700, WHITE); put(os::demo ? T("Это пример, настоящих файлов тут нет.") : T("Всё уйдёт в корзину Windows, оттуда можно вернуть."), r.x + 24, r.y + 62, 13.5f, 500, MUTED, LEFT, r.w - 48);
     List l = begin({r.x + 14, r.y + 82, r.w - 22, (float)rows * 32 + 4}, &scroll[PAGES + 1]); int out = -1;
     for (int i = max(0, (int)(scroll[PAGES + 1].at / 32)); i < pileCount; i++) {
         const float y = l.y + (float)i * 32; if (y > l.r.y + l.r.h) break;
@@ -304,15 +316,30 @@ static void ask() {
         put(size.s, c.x + c.w - 38, y + 15, 13, 600, MUTED, RIGHT); cross(x.x + 13, x.y + 12.5f, 3.6f, over(x) ? WHITE : QUIET); tip(x, T("Убрать из стопки")); if (hit(x)) out = i;
     }
     l.y += (float)pileCount * 32; end(l); if (out >= 0) { unpile(out); redraw(); return; }
-    const char *yes = T("В корзину"), *no = T("Отмена"); const float yw = max(126.f, button_width(yes)), nw = button_width(no); const bool go = button({r.x + r.w - yw - 20, r.y + r.h - 56, yw, 38}, yes, 1) || in.key == KEY_ENTER, back = button({r.x + r.w - yw - nw - 30, r.y + r.h - 56, nw, 38}, no);
-    if (go) { modal = NOTHING; os::recycle(pile, pileCount); repaint = true; } else if (back || dismissed(r)) modal = NOTHING;
+    float y = r.y + 92 + (float)rows * 32;
+    if (warn) {
+        const Rect c = {r.x + 16, y, r.w - 32, warnTall - 8}; gfx::rect(c, 10, rgba(0xffa657, .1f)); float ty = c.y + 17; wrap(warn, c.x + 14, ty, c.w - 28, 13, WARN, 3); ty += (float)rows_of(warn, box - 74, 13, 3) * 18; if (care.alive) { put(care.names.s, c.x + 14, ty, 13, 700, TEXT, LEFT, c.w - 28); ty += 18; }
+        const Rect t = {c.x + 6, ty - 3, c.w - 12, 30}; const bool lit = over(t); if (lit) gfx::rect(t, 8, rgba(0xffffff, .05f)); const Rect b = {t.x + 8, t.y + 6, 18, 18}; gfx::rect(b, 5, care.sure ? SUN : DARK); if (!care.sure) gfx::stroke(b, 5, 1.3f, lit ? MUTED : QUIET); else tick(b.x + 9, b.y + 9, 4.4f, INK);
+        put(T("Понимаю, эти программы могут перестать работать"), b.x + 28, t.y + 14.5f, 13, 600, TEXT, LEFT, t.w - 44); if (hit(t)) care.sure = !care.sure; y += warnTall + 4;
+    }
+    if (need) { glyph(SHIELD, r.x + 32, y + 6, SUN); put(need == pileCount ? T("Нужны права администратора") : with("Права администратора нужны для % из них", grouped(need).s).s, r.x + 48, y + 5.5f, 13, 600, TEXT, LEFT, r.w - 72); }
+    const bool ready_ = !warn || care.sure; const char *yes = T("В корзину"), *no = T("Отмена"); const float yw = max(126.f, button_width(yes, need > 0)), nw = button_width(no); const bool go = button({r.x + r.w - yw - 20, r.y + r.h - 56, yw, 38}, yes, 1, ready_, need ? SHIELD : PLAIN) || (ready_ && in.key == KEY_ENTER), back = button({r.x + r.w - yw - nw - 30, r.y + r.h - 56, nw, 38}, no);
+    if (go) { modal = NOTHING; os::recycle(pile, pileCount, need > 0); repaint = true; } else if (back || dismissed(r)) modal = NOTHING;
+}
+static void retry_as_admin() {  // то, на что не хватило прав, ещё раз, уже через окно Windows
+    modal = NOTHING; if (busy_removing()) return;
+    clear_pile(); for (int i = 0; i < againCount; i++) add_pile(again_[i]);
+    if (pileCount) os::recycle(pile, pileCount, true);
+    repaint = true;
 }
 static void report() {  // что убрать не вышло
-    static const char* const WHY[] = {"", "", "занят другой программой", "изменился после проверки, посмотри ещё раз", "Windows не разрешила", "не поместится в корзину, а мимо неё не удаляю"};
-    const int rows = min(failedCount, max(2, min(7, (int)((h - 210) / 46)))); const Rect r = window_(540, 168 + (float)rows * 46); put(removedSize ? with("Убрал %, но не всё", human(removedSize).s).s : T("Не вышло убрать"), r.x + 24, r.y + 34, 21, 700, WHITE); put(Label(T("Осталось на месте")).add(": ").add(grouped(failedAll).s).s, r.x + 24, r.y + 62, 13.5f, 500, MUTED);
+    static const char* const WHY[] = {"", "", "занят другой программой", "изменился после проверки, посмотри ещё раз", "Windows не разрешила", "не поместится в корзину, а мимо неё не удаляю", "нужны права администратора", "права дал другой человек, его корзины ты не увидишь"};
+    const bool boss = againCount > 0 && !os::admin(); const int rows = min(failedCount, max(2, min(7, (int)((h - 210) / 46)))); const Rect r = window_(540, 168 + (float)rows * 46); put(removedSize ? with("Убрал %, но не всё", human(removedSize).s).s : T("Не вышло убрать"), r.x + 24, r.y + 34, 21, 700, WHITE); put(Label(T("Осталось на месте")).add(": ").add(grouped(failedAll).s).s, r.x + 24, r.y + 62, 13.5f, 500, MUTED);
     List l = begin({r.x + 14, r.y + 82, r.w - 22, (float)rows * 46 + 4}, &scroll[PAGES + 2]);
-    for (int i = 0; i < failedCount; i++) { const Rect c = {l.r.x, l.y, l.r.w - 12, 44}; l.y += 46; if (!seen(l, c.y, 46)) continue; const int n = failed[i].node; const Label size = human(nodes[n].size); file_icon(nodes[n].type, color_of(n), c.x + 19, c.y + 22); put(title_of(n), c.x + 38, c.y + 14, 13, 600, TEXT, LEFT, c.w - 60 - gfx::width(size.s, 13, 600)); put(size.s, c.x + c.w - 8, c.y + 14, 13, 600, MUTED, RIGHT); put(T(WHY[failed[i].why]), c.x + 38, c.y + 32, 12, 500, WARN, LEFT, c.w - 50); }
-    end(l); const char* ok = T("Понятно"); const float bw = max(110.f, button_width(ok)); if (button({r.x + r.w - bw - 20, r.y + r.h - 54, bw, 38}, ok, 1) || dismissed(r) || in.key == KEY_ENTER) modal = NOTHING;
+    for (int i = 0; i < failedCount; i++) { const Rect c = {l.r.x, l.y, l.r.w - 12, 44}; l.y += 46; if (!seen(l, c.y, 46)) continue; const int n = failed[i].node; const Label size = human(nodes[n].size); file_icon(nodes[n].type, color_of(n), c.x + 19, c.y + 22); put(title_of(n), c.x + 38, c.y + 14, 13, 600, TEXT, LEFT, c.w - 60 - gfx::width(size.s, 13, 600)); put(size.s, c.x + c.w - 8, c.y + 14, 13, 600, MUTED, RIGHT); put(T(WHY[failed[i].why]), c.x + 38, c.y + 32, 12, 500, failed[i].why == RIGHTS && boss ? SUN : WARN, LEFT, c.w - 50); }
+    end(l); const char *ok = T("Понятно"), *more = T("Удалить от администратора"); const float mw = boss ? min(r.w - 40 - button_width(ok), button_width(more, true) + 8) : 0, bw = boss ? button_width(ok) : max(110.f, button_width(ok)), by = r.y + r.h - 54;
+    if (boss && button({r.x + r.w - mw - 20, by, mw, 38}, more, 1, true, SHIELD)) { retry_as_admin(); return; }
+    if (button({r.x + r.w - bw - (boss ? mw + 30 : 20), by, bw, 38}, ok, boss ? 0 : 1) || dismissed(r) || in.key == KEY_ENTER) modal = NOTHING;
 }
 static void admin_window() {
     const bool boss = os::admin() || os::demo; const char* text = boss ? T("Это записи самой файловой системы, точки восстановления и место, которое Windows держит про запас. Файлов там нет, убрать их нельзя.") : T("Windows прячет чужие и служебные папки. Если открыть SpaceBro от администратора, он посчитает и их. Удалять системное он всё равно не даст.");

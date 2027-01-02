@@ -89,8 +89,9 @@ struct Advice { const char* title; const char* why; bool safe; int first, count;
 extern Advice advice[12]; extern int adviceCount;
 extern int adviceNodes[24000];
 void find_advice();
-const char* protection(const char* path);        // почему это нельзя удалить. nullptr: можно
+const char* protection(const char* path, bool byHand = false);  // почему это нельзя удалить. nullptr: можно. byHand: человек сам положил в стопку папку программы
 inline bool protected_path(const char* path) { return protection(path) != nullptr; }
+inline bool risky_path(const char* path) { return protection(path) && !protection(path, true); }  // папки программ: сами не предлагаем, а руками можно
 void judge_afresh();                             // забыть, что решили о папках: дерево могло поменяться
 bool own_place(int dir);                         // личная папка, а не часть программы, игры или проекта
 bool personal(int n);                            // личный файл. В копиях бывают только такие
@@ -133,7 +134,7 @@ void close_all();
 
 // ---------- То, что умеет система ----------
 struct Drive { Label name, root; u64 total, used; Label note = {}; bool usb = false; };
-enum Fate : u8 { REMOVED, ABSENT, LOCKED, CHANGED, REFUSED, NO_BIN };  // что стало с файлом из стопки
+enum Fate : u8 { REMOVED, ABSENT, LOCKED, CHANGED, REFUSED, NO_BIN, RIGHTS, STRANGER };  // что стало с файлом из стопки
 namespace os {
 extern bool demo;
 void* reserve(u64 bytes); bool commit(void* at, u64 bytes);
@@ -157,7 +158,9 @@ void watch(bool on);
 void find_copies(); void stop_copies();
 float copies_progress();                         // -1 ещё не искали, 1 готово
 
-void recycle(const int* list, int n);            // в корзину, в фоне
+void recycle(const int* list, int n, bool boss = false);  // в корзину, в фоне. boss: для чего не хватит прав, попросить администратора
+void weigh(const int* list, int n); int weighed(bool* sure = nullptr);  // скольким из списка нужны права администратора. sure: посчитано всё
+bool installed(const char* path, Label& name);   // какая установленная программа живёт в этой папке
 float recycle_progress();                        // -1 ничего не делаем, 1 закончили: забрать fates и вызвать recycle_done
 void recycle_done();
 extern Fate fates[20000];

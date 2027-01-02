@@ -108,7 +108,7 @@ static bool not_ready(Rect a, const char* title) {  // страницы с вы�
 }
 static int openAdvice = -1;
 static int marked(const Advice& v, u64* size = nullptr) { int k = 0; u64 s = 0; for (int i = 0; i < v.count; i++) { const int n = adviceNodes[v.first + i]; if (piled(n)) { k++; s += nodes[n].size; } } if (size) *size = s; return k; }
-static void mark_advice(const Advice& v, bool on) { for (int k = 0; k < v.count; k++) { const int n = adviceNodes[v.first + k]; if (on) add_pile(n); else if (nodes[n].mark == PILED) drop_pile(n); } }
+static void mark_advice(const Advice& v, bool on) { for (int k = 0; k < v.count; k++) { const int n = adviceNodes[v.first + k]; if (on) add_pile(n, false); else if (nodes[n].mark == PILED) drop_pile(n); } }
 static void advice_page(Rect a) {
     if (not_ready(a, T("Что убрать"))) return;
     u64 safe = 0, left = 0; for (int i = 0; i < adviceCount; i++) if (advice[i].safe) { u64 in_ = 0; marked(advice[i], &in_); safe += advice[i].size; left += advice[i].size - min(advice[i].size, in_); }
@@ -166,7 +166,7 @@ static int keeper(const Copies& c) {
     for (int i = 0; i < c.count; i++) { const int n = copyNodes[c.first + i]; if (gone(n)) continue; const int w = worth(n); if (w > best || (w == best && (nodes[n].day < nodes[stay].day || (nodes[n].day == nodes[stay].day && path_before(n, stay))))) { stay = n; best = w; } }
     return stay;
 }
-static void keep_one(const Copies& c) { const int stay = keeper(c); if (nodes[stay].mark == PILED) drop_pile(stay); for (int i = 0; i < c.count; i++) if (copyNodes[c.first + i] != stay) add_pile(copyNodes[c.first + i]); }
+static void keep_one(const Copies& c) { const int stay = keeper(c); if (nodes[stay].mark == PILED) drop_pile(stay); for (int i = 0; i < c.count; i++) if (copyNodes[c.first + i] != stay) add_pile(copyNodes[c.first + i], false); }
 static int staying(const Copies& c) { int k = 0; for (int i = 0; i < c.count; i++) { const int n = copyNodes[c.first + i]; k += !gone(n) && !piled(n); } return k; }
 static void copies_page(Rect a) {
     if (not_ready(a, T("Копии"))) return;

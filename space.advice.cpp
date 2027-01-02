@@ -6,9 +6,12 @@ enum Why { WINDOWS, PROGRAMS, PERSONAL, SECRETS };
 static const char* const WHY[] = {"Это нужно Windows, такое не трогаю", "Программы убирают через «Приложения» в Windows, иначе останутся хвосты", "Это твоя основная папка. Убрать можно то, что внутри", "Тут лежат ключи и пароли, такое не трогаю"};
 // Путь без буквы диска. * это любая папка, ~ в конце значит «имя начинается так». deep: вместе со всем, что внутри.
 // Папка, в которой лежит защищённое, защищена и сама: удалить её значит удалить и его.
-static const struct { const char* path; bool deep, system; Why why; } GUARD[] = {
-    {"windows\\temp", false, false, WINDOWS}, {"windows", true, false, WINDOWS}, {"program files", true, true, PROGRAMS}, {"program files (x86)", true, true, PROGRAMS}, {"program files", false, false, PROGRAMS}, {"program files (x86)", false, false, PROGRAMS},
-    {"programdata", true, true, WINDOWS}, {"system volume information", true, false, WINDOWS}, {"recovery", true, false, WINDOWS}, {"boot", true, false, WINDOWS}, {"efi", true, false, WINDOWS}, {"perflogs", true, false, WINDOWS}, {"$recycle.bin", true, false, WINDOWS}, {"documents and settings", true, false, WINDOWS}, {"config.msi", true, false, WINDOWS}, {"msocache", true, false, WINDOWS},
+// hand: сами сюда не лезем, но человек может убрать то, что внутри, своими руками, например хвост удалённой программы.
+static const struct { const char* path; bool deep, system; Why why; bool hand = false; } GUARD[] = {
+    {"windows\\temp", false, false, WINDOWS}, {"windows", true, false, WINDOWS}, {"program files", true, true, PROGRAMS, true}, {"program files (x86)", true, true, PROGRAMS, true}, {"program files", false, false, PROGRAMS}, {"program files (x86)", false, false, PROGRAMS},
+    {"program files\\common files", true, true, PROGRAMS}, {"program files\\windows~", true, true, WINDOWS}, {"program files\\modifiablewindowsapps", true, true, PROGRAMS}, {"program files\\internet explorer", true, true, WINDOWS}, {"program files\\reference assemblies", true, true, WINDOWS}, {"program files\\msbuild", true, true, WINDOWS}, {"program files\\uninstall information", true, true, WINDOWS}, {"program files\\microsoft update health tools", true, true, WINDOWS}, {"program files\\ruxim", true, true, WINDOWS}, {"program files\\desktop.ini", true, true, WINDOWS}, {"program files\\microsoft", false, true, WINDOWS}, {"program files\\microsoft\\edge~", true, true, WINDOWS}, {"program files\\microsoft\\temp", true, true, WINDOWS}, {"program files (x86)\\common files", true, true, PROGRAMS}, {"program files (x86)\\windows~", true, true, WINDOWS}, {"program files (x86)\\modifiablewindowsapps", true, true, PROGRAMS}, {"program files (x86)\\internet explorer", true, true, WINDOWS}, {"program files (x86)\\reference assemblies", true, true, WINDOWS}, {"program files (x86)\\msbuild", true, true, WINDOWS}, {"program files (x86)\\uninstall information", true, true, WINDOWS}, {"program files (x86)\\microsoft update health tools", true, true, WINDOWS}, {"program files (x86)\\ruxim", true, true, WINDOWS}, {"program files (x86)\\desktop.ini", true, true, WINDOWS}, {"program files (x86)\\microsoft", false, true, WINDOWS}, {"program files (x86)\\microsoft\\edge~", true, true, WINDOWS}, {"program files (x86)\\microsoft\\temp", true, true, WINDOWS},
+    {"programdata", true, true, WINDOWS, true}, {"programdata", false, true, WINDOWS}, {"programdata\\microsoft", true, true, WINDOWS}, {"programdata\\package cache", true, true, PROGRAMS}, {"programdata\\packages", true, true, PROGRAMS}, {"programdata\\windows~", true, true, WINDOWS}, {"programdata\\ssh", true, true, SECRETS}, {"programdata\\usoprivate", true, true, WINDOWS}, {"programdata\\usoshared", true, true, WINDOWS}, {"programdata\\regid~", true, true, WINDOWS}, {"programdata\\softwaredistribution", true, true, WINDOWS}, {"programdata\\ntuser~", true, true, WINDOWS}, {"programdata\\application data", true, true, WINDOWS}, {"programdata\\desktop", true, true, WINDOWS}, {"programdata\\documents", true, true, WINDOWS}, {"programdata\\start menu", true, true, WINDOWS}, {"programdata\\templates", true, true, WINDOWS},
+    {"system volume information", true, false, WINDOWS}, {"recovery", true, false, WINDOWS}, {"boot", true, false, WINDOWS}, {"efi", true, false, WINDOWS}, {"perflogs", true, false, WINDOWS}, {"$recycle.bin", true, false, WINDOWS}, {"documents and settings", true, false, WINDOWS}, {"config.msi", true, false, WINDOWS}, {"msocache", true, false, WINDOWS},
     {"$windows.~bt", true, false, WINDOWS}, {"$windows.~ws", true, false, WINDOWS}, {"$winreagent", true, false, WINDOWS}, {"$sysreset", true, false, WINDOWS}, {"windowsapps", true, false, PROGRAMS}, {"wpsystem", true, false, PROGRAMS}, {"wudownloadcache", true, false, WINDOWS},
     {"pagefile.sys", true, false, WINDOWS}, {"hiberfil.sys", true, false, WINDOWS}, {"swapfile.sys", true, false, WINDOWS}, {"bootmgr", true, false, WINDOWS}, {"bootnxt", true, false, WINDOWS}, {"dumpstack.log~", true, false, WINDOWS},
     {"users", false, true, PERSONAL}, {"users\\*", false, true, PERSONAL}, {"users\\*\\appdata\\local", false, true, PERSONAL}, {"users\\*\\appdata\\locallow", false, true, PERSONAL}, {"users\\*\\appdata\\roaming", false, true, PERSONAL}, {"users\\*\\appdata\\local\\temp", false, true, PERSONAL},
@@ -24,7 +27,7 @@ static bool step_fits(const char* a, int an, const char* b, int bn) {
     for (int i = 0; i < bn; i++) if (a[i] != b[i]) return false;
     return true;
 }
-const char* protection(const char* full) {
+const char* protection(const char* full, bool byHand) {
     static const char* const ODD = "Не могу прочитать этот путь, поэтому не трогаю";
     Path low; { char raw[6100]; if (len(full) > 6000) return T(ODD); lower(full, raw, sizeof raw); low = Path(raw); } for (int i = 0; i < low.n; i++) if (low.s[i] == '/') low.s[i] = '\\';
     if (low.n < 2 || low.s[1] != ':' || low.s[0] < 'a' || low.s[0] > 'z') return T("Удаляю только с дисков этого компьютера");  // сеть и непонятное
@@ -49,6 +52,7 @@ const char* protection(const char* full) {
         while (*p && *q) { int n = 0, m = 0; while (p[n] && p[n] != '\\') n++; while (q[m] && q[m] != '\\') m++; if (!step_fits(p, n, q, m)) { match = false; break; } p += n; q += m; if (*p) p++; if (*q) q++; }
         if (!match) continue;
         if (&g == GUARD) { if (*p) inTemp = true; else return T(WHY[g.why]); continue; }  // внутри Windows\Temp чистить можно
+        if (byHand && g.hand && *p) continue;
         if (!*p || (g.deep && !(inTemp && &g == GUARD + 1))) return T(WHY[!*p && *q ? PERSONAL : g.why]);
     }
     return nullptr;
@@ -131,6 +135,9 @@ const char* about(int n) {
         {"dxcache", "Кэш видеокарты, соберётся заново"}, {"crashdumps", "Снимки памяти после вылетов"}, {"ext4.vhdx", "Диск Linux внутри Windows"}, {"user data", "Профиль браузера: вкладки, пароли, кэш"}, {"cache", "Кэш, программа соберёт его заново"}, {"tdata", "Данные Telegram: переписка и файлы"}, {".android", "Инструменты и эмуляторы Android"},
     };
     if (n <= 0) return nullptr;
+    static int last = -1; static const char* text; static Str<300> told;  // папка программы: стоит ли она ещё на компьютере
+    if (last != n || !n) { last = n; text = nullptr; Path p; Label name; const int up = nodes[n].parent; if (nodes[n].kin >= 0 && up > 0 && path_of(n, p) && risky_path(p.s) && path_of(up, p) && !risky_path(p.s)) { path_of(n, p); if (os::installed(p.s, name)) { told = Str<300>(T("Установленная программа")).add(": ").add(name.s); text = told.s; } else text = T("В списке установленных программ её не нашёл. Похоже на хвост, но лучше проверь"); } }
+    if (text) return text;
     char low[300]; lower(name_of(n), low, sizeof low); for (auto& k : KNOWN) if (same(low, k.name)) return T(k.text);
     return nullptr;
 }

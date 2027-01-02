@@ -85,10 +85,11 @@ static int pile[20000], pileCount; static u64 pileSize;
 static struct { float x, y, t; } fly;                      // квадратик летит в стопку
 static bool piled(int n) { for (; n >= 0; n = nodes[n].parent) if (nodes[n].mark == PILED) return true; return false; }
 static void unpile(int i) { if (nodes[pile[i]].mark == PILED) nodes[pile[i]].mark = NONE; pileSize -= min(pileSize, nodes[pile[i]].size); pile[i] = pile[--pileCount]; }
-static const char* blocked(int n) { Path p; return n <= 0 ? T("Это целый диск") : !path_of(n, p) ? T("Слишком длинный путь") : protection(p.s); }
+static const char* blocked(int n) { Path p; return n <= 0 ? T("Это целый диск") : !path_of(n, p) ? T("Слишком длинный путь") : protection(p.s, true); }
+static bool risky(int n) { Path p; return n > 0 && path_of(n, p) && risky_path(p.s); }  // лежит в папке программ: руками можно, но переспрошу
 static bool busy_removing() { return os::recycle_progress() >= 0; }
-static bool add_pile(int n) {
-    if (busy_removing() || piled(n) || gone(n) || pileCount >= 20000 || blocked(n)) return false;
+static bool add_pile(int n, bool byHand = true) {  // byHand: человек показал на него сам. Советы и копии папок программ не касаются
+    if (busy_removing() || piled(n) || gone(n) || pileCount >= 20000 || blocked(n) || (!byHand && risky(n))) return false;
     if (nodes[n].kin >= 0) for (int i = pileCount - 1; i >= 0; i--) if (inside(pile[i], n)) unpile(i);
     nodes[n].mark = PILED; pile[pileCount++] = n; pileSize += nodes[n].size; fly = {in.x, in.y, calm ? 1.f : 0}; return true;
 }
@@ -99,6 +100,7 @@ static void toggle(int n) {
     else if (piled(n)) say(T("Эта папка уже в стопке целиком"));
     else if (gone(n)) say(T("Этого на диске уже нет"));
     else if (!add_pile(n)) { const char* why = blocked(n); say(why ? why : T("В стопке уже 20 000 файлов, сначала убери их")); }
+    else if (risky(n)) say(T("Это из папки программ. Перед удалением переспрошу"));
     redraw();
 }
 static void clear_pile() { while (pileCount) unpile(pileCount - 1); redraw(); }
@@ -112,8 +114,9 @@ static void prune() {  // что исчезло с диска, исчезает 
 }
 // Что не удалось убрать и почему.
 static struct { int node; Fate why; } failed[200]; static int failedCount, failedAll; static u64 removedSize;
+static int again_[20000], againCount; static u64 againSize;  // не хватило прав: это можно отдать администратору
 static void take_result() {  // Проводник закончил: убираем с карты только то, чего на диске больше нет
-    static int list[20000]; int k = 0, back = root; removedSize = 0; failedCount = failedAll = 0;
+    static int list[20000]; int k = 0, back = root; removedSize = againSize = 0; failedCount = failedAll = againCount = 0;
     {
         os::Guard g;
         for (int i = 0; i < pileCount; i++) {
@@ -121,6 +124,7 @@ static void take_result() {  // Проводник закончил: убира�
             if (f == REMOVED || f == ABSENT) { if (f == REMOVED) removedSize += nodes[n].size; if (nodes[n].mark != GONE) { nodes[n].mark = GONE; list[k++] = n; } continue; }
             if (nodes[n].mark == PILED) nodes[n].mark = NONE;
             if (failedCount < 200) failed[failedCount++] = {n, f};
+            if (f == RIGHTS) { again_[againCount++] = n; againSize += nodes[n].size; }
             failedAll++;
         }
         detach_gone(list, k); back = living(back);

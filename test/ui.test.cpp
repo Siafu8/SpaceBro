@@ -3,7 +3,7 @@
 #include "count.h"
 #include "../space.cpp"
 #include <csignal>
-namespace demo { extern int slow, lively, stubborn; extern bool bare; extern Str<900> asked; extern Label picked; void tick(); }
+namespace demo { extern int slow, lively, stubborn, guarded; extern bool bare; extern Str<900> asked; extern Label picked; void tick(); }
 
 // ---------- Подставной экран ----------
 struct Word { float x, y, w, size; bool seen; string s; Rect zone; }; struct Pic { Rect r; u32 c; };
@@ -20,7 +20,8 @@ struct Phrase { const char *ru, *uk, *en; }; extern const Phrase WORDS[]; extern
 static bool own(const char* s) { for (int i = 0; i < WORD_COUNT; i++) if (!strcmp(lang == RU ? WORDS[i].ru : lang == UK ? WORDS[i].uk : WORDS[i].en, s)) return true; return false; }  // фраза самой программы, а не имя файла
 static Rect zone_now() { Rect z = {0, 0, W, H}; for (const Rect& c : clips) { const float x = max(z.x, c.x), y = max(z.y, c.y); z = {x, y, max(0.f, min(z.x + z.w, c.x + c.w) - x), max(0.f, min(z.y + z.h, c.y + c.h) - y)}; } return z; }
 namespace gfx {
-void rect(Rect r, float radius, u32 c) { look_at(r); if (!fine(radius) || radius < -.01f) bad("радиус"); if ((c & 255) < 250 || r.w < 20 || r.h < 15) return; const Rect z = zone_now(); for (Word& t : words) if (r.has(t.x + t.w / 2, t.y) && z.has(t.x + t.w / 2, t.y)) t.seen = false; }  // что закрасили поверх, того не видно
+void rect(Rect r, float radius, u32 c) { look_at(r); if (!fine(radius) || radius < -.01f) bad("радиус"); if (r.w >= W && r.h >= H && (c & 255) > 150) { for (Word& t : words) t.seen = false; return; }  // затемнили всё окно под вопросом: прежние надписи теперь просто фон
+    if ((c & 255) < 250 || r.w < 20 || r.h < 15) return; const Rect z = zone_now(); for (Word& t : words) if (r.has(t.x + t.w / 2, t.y) && z.has(t.x + t.w / 2, t.y)) t.seen = false; }  // что закрасили поверх, того не видно
 void stroke(Rect r, float radius, float width, u32) { look_at(r); if (!(width > 0) || radius < -.01f) bad("обводка"); }
 void line(float a, float b, float c, float d, float width, u32) { look_at({a, b, c, d}); if (!(width > 0)) bad("толщина линии"); }
 float width(const char* s, float size, int weight) { return (float)letters(s) * size * (weight > 600 ? .56f : .52f); }
@@ -55,7 +56,7 @@ static bool has(const char* ru) { const string s = T(ru); for (const Word& t : w
 static bool shown(const char* ru) { Word t; return find_word(T(ru), t); }
 static bool tap(const char* ru) { rest(); Word t; if (!find_word(T(ru), t)) return false; press(t.x + t.w / 2, t.y); rest(); return true; }  // щёлкнуть по надписи
 static void open_window(float w_ = 1280, float h_ = 780, int l = RU, bool real = false, bool bare = false) {
-    W = w_; H = h_; hand.x = hand.y = -50; hand.down = false; hand.now += 20; demo::slow = demo::lively = demo::stubborn = 0; demo::bare = bare; demo::asked.clear(); os::demo = !real; lang = l; mess.clear(); strict = false; calm = false;
+    W = w_; H = h_; hand.x = hand.y = -50; hand.down = false; hand.now += 20; demo::slow = demo::lively = demo::stubborn = demo::guarded = 0; demo::bare = bare; demo::asked.clear(); os::demo = !real; lang = l; mess.clear(); strict = false; calm = false;
     view = TILES; look = {false, 3, 0, 0}; showFree = showHidden = knowsMap = false; sortBy = BY_SIZE; sortDown = true; openAdvice = -1; page = MAP; finished = ready = everything = false; os::stop_copies(); firstPath = os::start_path(); app_init(); rest();
 }
 // ---------- Что должно быть верно всегда ----------
@@ -122,6 +123,17 @@ static void piling() {
     { const int d = ::find_path("D:\\Temp"), f = nodes[d].child; const u64 was = nodes[0].size, lost = nodes[d].size; sel = f; key_(KEY_DEL); CHECK(pileCount == 1); away(); CHECK(tap("В корзину")); hand.key = KEY_ENTER; frame(); frame(); CHECK(busy_removing()); nodes[d].mark = GONE; detach_gone(&d, 1); rest(); ok(nodes[0].size == was - lost && faults().empty(), "размер диска %s, а надо %s. %s", human(nodes[0].size).s, human(was - lost).s, faults().c_str()); }
     open_window(1280, 780, RU, true); { const int d = ::find_path("D:\\Temp"), f = nodes[d].child; sel = f; key_(KEY_DEL); CHECK(pileCount == 1 && nodes[f].mark == PILED); nodes[d].mark = GONE; detach_gone(&d, 1); prune(); redraw(); rest(); ok(!pileCount && !pileSize && nodes[f].mark == NONE && faults().empty(), "файл ждал в стопке, а его папку стёрли: %s", faults().c_str()); }
 }
+static void asking() {
+    group("Папки программ: только руками и с галочкой"); open_window(1280, 780, RU, true, true); CHECK(tap("Диск C")); const int inside_ = ::find_path("C:\\Program Files\\Монтаж"), code = ::find_path("C:\\Program Files\\Среда разработки"); CHECK(inside_ > 0 && code > 0);
+    for (int i = 0; i < adviceCount; i++) for (int k = 0; k < advice[i].count; k++) CHECK(!risky(adviceNodes[advice[i].first + k])); ok(!add_pile(inside_, false) && !pileCount, "советы и копии папку программы не кладут");
+    sel = inside_; key_(KEY_DEL); ok(pileCount == 1 && !strncmp(toast.s, "Это из папки программ", 30), "руками легла, и об этом сказано: %s", toast.s); modal = ASK; rest(); ok(has("В списке установленных их нет") && shown("Понимаю, эти программы могут перестать работать"), "в вопросе есть предупреждение");
+    key_(KEY_ENTER); ok(modal == ASK && !busy_removing() && pileCount == 1, "без галочки Enter не удаляет"); CHECK(tap("В корзину") && modal == ASK && pileCount == 1); CHECK(tap("Понимаю, эти программы могут перестать работать") && care.sure); key_(KEY_ESC); CHECK(modal == NOTHING && pileCount == 1); pass(1); modal = ASK; rest(); ok(!care.sure, "в новом вопросе галочку ставят заново");
+    sel = code; modal = NOTHING; rest(); key_(KEY_DEL); CHECK(pileCount == 2); modal = ASK; rest(); ok(has("Тут есть установленные программы") && has("«Среда разработки»"), "установленная названа по имени"); CHECK(tap("Понимаю, эти программы могут перестать работать")); key_(KEY_ENTER); rest(); ok(!pileCount && gone(inside_) && gone(code) && faults().empty(), "с галочкой ушло: %s", faults().c_str());
+    group("Права администратора: вопрос и второй заход"); open_window(1280, 780, RU, true); const int d = ::find_path("D:\\Видео"); CHECK(d > 0); int f = nodes[d].child; sel = f; key_(KEY_DEL); CHECK(pileCount == 1); modal = ASK; rest(); ok(!has("администратора"), "прав хватает: о них ни слова"); modal = NOTHING; rest();
+    demo::guarded = 100; pass(1); modal = ASK; rest(); ok(shown("Нужны права администратора"), "нехватка прав видна до удаления"); demo::asked.clear(); key_(KEY_ENTER); rest(); ok(!strcmp(demo::asked.s, "права ") && !pileCount && gone(f), "согласие сразу с правами: %s", demo::asked.s);
+    open_window(1280, 780, RU, true); demo::guarded = 100; f = nodes[::find_path("D:\\Видео")].child; sel = f; key_(KEY_DEL); demo::asked.clear(); os::recycle(pile, pileCount); rest(); ok(modal == REPORT && has("нужны права администратора") && !gone(f) && !pileCount && againCount == 1, "в отчёте сказано про права"); key_(KEY_ENTER); ok(modal == NOTHING && !demo::asked.n, "Enter прав не просит"); modal = REPORT; rest(); CHECK(tap("Удалить от администратора")); rest(); ok(!strcmp(demo::asked.s, "права ") && gone(f) && modal == NOTHING && faults().empty(), "второй заход: %s, %s", demo::asked.s, faults().c_str());
+    open_window(1280, 780, RU, true); demo::stubborn = 100; f = nodes[::find_path("D:\\Видео")].child; sel = f; key_(KEY_DEL); os::recycle(pile, pileCount); rest(); ok(modal == REPORT && !shown("Удалить от администратора"), "когда права не помогут, кнопки нет"); modal = NOTHING;
+}
 static void hovering() {
     group("Правая панель: рассказывает о том, что под мышью"); open_window(1280, 780, RU, true); away();
     ok(has("Диск D") && shown("Показать"), "мышь в стороне: панель об открытой папке");
@@ -182,8 +194,9 @@ static void looking() {  // каждая страница на трёх язык
         open_window((float)z[0], (float)z[1], l, true); strict = true; const auto see = [&](const char* what) { rest(); const string why = mess.empty() ? layout_faults() : mess; ok(why.empty(), "%s, %dx%d, язык %d: %s", what, z[0], z[1], l, why.c_str()); mess.clear(); };
         away(); see("карта"); look.byAge = true; redraw(); see("карта по давности"); look.byAge = false; showFree = showHidden = true; redraw(); see("карта со свободным местом"); showFree = showHidden = false; view = RINGS; redraw(); see("кольца"); view = LIST; redraw(); see("список"); view = TILES; redraw(); enter(::find_path(l == RU ? "D:\\Игры" : l == UK ? "D:\\Ігри" : "D:\\Games")); see("папка"); enter(0);
         open_page(ADVICE); see("советы"); openAdvice = 0; see("совет раскрыт"); openAdvice = -1; if (pileCount == 0) for (int i = 0; i < adviceCount; i++) mark_advice(advice[i], true); see("советы со стопкой"); open_page(COPIES); see("копии до поиска"); os::find_copies(); see("копии"); open_page(GROWN); see("рост"); open_page(MAP);
-        for (const Modal m : {DISK_MENU, ASK, ADMIN}) { modal = m; see(m == DISK_MENU ? "меню дисков" : m == ASK ? "вопрос" : "не видно"); modal = NOTHING; rest(); } target = {::find_path(l == RU ? "D:\\Музыка" : l == UK ? "D:\\Музика" : "D:\\Music"), 500, 300}; modal = FILE_MENU; see("меню файла"); modal = NOTHING; demo::stubborn = 100; os::recycle(pile, pileCount); rest(); CHECK(modal == REPORT); see("что не вышло"); modal = NOTHING; rest(); say(with("В корзине ещё %. Место вернётся, когда её очистишь", human(128ull << 30).s).s, true); frame(.3f); frame(.3f); see("подсказка снизу"); pass(10); key_(KEY_FIND); see("поиск пуст"); type(l == EN ? "*.mp4 >100mb" : "*.mp4 >100мб"); see("поиск"); key_(KEY_ENTER); see("фильтр"); key_(KEY_ESC);
+        for (const Modal m : {DISK_MENU, ASK, ADMIN}) { modal = m; see(m == DISK_MENU ? "меню дисков" : m == ASK ? "вопрос" : "не видно"); modal = NOTHING; rest(); } target = {::find_path(l == RU ? "D:\\Музыка" : l == UK ? "D:\\Музика" : "D:\\Music"), 500, 300}; modal = FILE_MENU; see("меню файла"); modal = NOTHING; demo::stubborn = 100; os::recycle(pile, pileCount); rest(); CHECK(modal == REPORT); see("что не вышло"); modal = NOTHING; rest(); demo::stubborn = 0; demo::guarded = 100; for (int i = nodes[1].child, k = 0; i >= 0 && k < 9; i = nodes[i].next, k++) add_pile(i); CHECK(pileCount); modal = ASK; see("вопрос о правах"); modal = NOTHING; rest(); os::recycle(pile, pileCount); rest(); CHECK(modal == REPORT); see("не хватило прав"); modal = NOTHING; demo::guarded = 0; rest(); say(with("В корзине ещё %. Место вернётся, когда её очистишь", human(128ull << 30).s).s, true); frame(.3f); frame(.3f); see("подсказка снизу"); pass(10); key_(KEY_FIND); see("поиск пуст"); type(l == EN ? "*.mp4 >100mb" : "*.mp4 >100мб"); see("поиск"); key_(KEY_ENTER); see("фильтр"); key_(KEY_ESC);
         sel = nodes[1].child; see("выбрано"); hand.x = 20; hand.y = H - 20; rest();
+        strict = false; open_window((float)z[0], (float)z[1], l, true, true); strict = true; away(); { Word t; for (size_t i = words.size(); i--;) if (words[i].s.size() > 2 && words[i].s.substr(words[i].s.size() - 2) == " C") { t = words[i]; break; } press(t.x + 5, t.y); rest(); } const int apps_ = ::find_path("C:\\Program Files"); CHECK(apps_ > 0); if (apps_ > 0) { for (int i = nodes[apps_].child; i >= 0; i = nodes[i].next) add_pile(i); CHECK(pileCount >= 3); enter(apps_); demo::guarded = 60; modal = ASK; see("вопрос о программах"); care.sure = true; see("с галочкой"); modal = NOTHING; demo::guarded = 0; rest(); }
     }
     strict = false;
 }
@@ -211,5 +224,5 @@ static void wild() {
 static void crash(int) { printf("УПАЛО: %s, сеанс %d, кадр %d, окно %gx%g\n", groups.empty() ? "начало" : groups.back().name, session, frames, W, H); fflush(stdout); _Exit(3); }
 int wmain(int argc, wchar_t** argv) {
     for (const int s : {SIGILL, SIGSEGV, SIGFPE, SIGABRT}) signal(s, crash); setvbuf(stdout, nullptr, _IOFBF, 1 << 16); if (argc > 2) { myPart = _wtoi(argv[1]); allParts = max(1, _wtoi(argv[2])); } hand.now = 1;
-    void (*const PARTS[])() = {beginning, mapping, piling, filtering, advising, listing, remembering, hovering}; for (int i = 0; i < 8; i++) if (i % allParts == myPart) { dice.seed(500u + (unsigned)i); PARTS[i](); } looking(); wild(); return finish_tests();
+    void (*const PARTS[])() = {beginning, mapping, piling, filtering, advising, listing, remembering, hovering, asking}; for (int i = 0; i < 9; i++) if (i % allParts == myPart) { dice.seed(500u + (unsigned)i); PARTS[i](); } looking(); wild(); return finish_tests();
 }

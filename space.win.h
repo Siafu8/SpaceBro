@@ -32,5 +32,8 @@ bool rotating(wchar_t letter);                             // обычный ж�
 void stop_copies_and_wait();
 void start_table(int root, const Filter& f, const wchar_t* path);  // записать список файлов в таблицу
 u64 stamp_of(HANDLE h, u64* length = nullptr);              // меняется вместе с файлом
+extern HANDLE (*raise)(const wchar_t* args);               // запустить ещё одну SpaceBro с правами администратора. Проверки ставят сюда своё
+int serve_removal(const wchar_t* line);                    // эта SpaceBro и есть помощник с правами: код выхода. -1: обычный запуск
+bool sane_order(const wchar_t* path, int length);           // такой путь помощник с правами возьмёт в работу
 u64 copy_stamp(int node);                                  // какой была копия, когда её сравнили. 0: это не копия
 }

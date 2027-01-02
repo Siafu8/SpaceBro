@@ -5,7 +5,7 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 
-namespace demo { void fill(const Label* roots, int n); int drives(Drive* out); void find_copies(); const u32* picture(int n, int& w, int& h, u32& version); }
+namespace demo { void fill(const Label* roots, int n); int drives(Drive* out); void find_copies(); const u32* picture(int n, int& w, int& h, u32& version); bool installed(const char* path, Label& name); }
 
 namespace win {
 int to_utf8(const wchar_t* w, int n, char* out, int cap) {
@@ -481,6 +481,48 @@ bool run_as_admin(const char* path) {
     const int k = path ? to_wide(path, w, 1600) : 0; if (k) { lstrcatW(args, w); if (w[k - 1] == L'\\') lstrcatW(args, L"\\"); lstrcatW(args, L"\""); } else args[0] = 0;
     SHELLEXECUTEINFOW i = {}; i.cbSize = sizeof i; i.fMask = SEE_MASK_NOASYNC; i.hwnd = window; i.lpVerb = L"runas"; i.lpFile = exe; i.lpParameters = args; i.nShow = SW_SHOWNORMAL; return ShellExecuteExW(&i);
 }
+// ---------- Установленные программы ----------
+// Папку из Program Files убирают руками, когда программы уже нет. Поэтому смотрю, не числится ли она в «Приложениях», в службах и среди запускаемых по имени.
+static struct App { Label name; Str<600> where; } *apps; static int appCount = -1;
+static void learn_app(const Label& name, const wchar_t* from, bool file) {
+    wchar_t w[1000]; int n = 0; while (*from == L' ' || *from == L'"') from++;
+    if (!ExpandEnvironmentStringsW(from, w, 1000)) return;
+    const wchar_t* s = w;
+    if (CompareStringOrdinal(s, min(4, lstrlenW(s)), L"\\??\\", 4, TRUE) == CSTR_EQUAL) s += 4;
+    if (!s[0] || s[1] != L':' || s[2] != L'\\') return;
+    for (int i = 0; s[i] && s[i] != L'"' && s[i] != L',' && s[i] != L'/'; i++) if (s[i] == L'\\') n = i; else if (!file) n = i + 1;
+    while (n > 3 && (s[n - 1] == L'\\' || s[n - 1] == L' ')) n--;
+    char u[3100], low[3100]; if (n < 4 || appCount >= 3000 || to_utf8(s, n, u, sizeof u) <= 0 || len(u) > 590) return;
+    lower(u, low, sizeof low); App& a = apps[appCount++]; a.name = name; a.where = Str<600>(low);
+}
+static void learn_apps() {
+    apps = (App*)VirtualAlloc(nullptr, sizeof(App) * 3000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); appCount = 0; if (!apps) return;
+    static const struct { HKEY root; const wchar_t* path; REGSAM view; int kind; } WHERE_[] = {
+        {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", KEY_WOW64_64KEY, 0}, {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", KEY_WOW64_32KEY, 0}, {HKEY_CURRENT_USER, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", 0, 0},
+        {HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths", KEY_WOW64_64KEY, 1}, {HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services", 0, 2}};
+    for (const auto& q : WHERE_) {
+        HKEY list; if (RegOpenKeyExW(q.root, q.path, 0, KEY_READ | q.view, &list)) continue;
+        wchar_t key[260], v[1000]; char u[790];
+        for (DWORD i = 0, n = 260; !RegEnumKeyExW(list, i, key, &n, nullptr, nullptr, nullptr, nullptr) && i < 5000; i++, n = 260) {
+            const auto ask = [&](const wchar_t* name) { DWORD size = sizeof v - 2; v[0] = 0; return !RegGetValueW(list, key, name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND | (q.view ? q.view == KEY_WOW64_64KEY ? RRF_SUBKEY_WOW6464KEY : RRF_SUBKEY_WOW6432KEY : 0), nullptr, v, &size) && v[0]; };
+            if (!ask(q.kind == 1 ? L"" : L"DisplayName") || v[0] == L'@' || q.kind == 1) { lstrcpynW(v, key, 260); if (q.kind == 0) continue; }
+            if (to_utf8(v, min(lstrlenW(v), 250), u, sizeof u) <= 0) continue;
+            const Label name(u);
+            if (q.kind == 0) { if (ask(L"InstallLocation")) learn_app(name, v, false); if (ask(L"DisplayIcon")) learn_app(name, v, true); if (ask(L"UninstallString")) learn_app(name, v, true); }
+            else if (ask(q.kind == 1 ? L"" : L"ImagePath")) learn_app(name, v, true);
+        }
+        RegCloseKey(list);
+    }
+}
+static bool begins(const char* s, const char* with) { while (*with) if (*s++ != *with++) return false; return true; }
+bool installed(const char* path, Label& name) {
+    if (demo) return demo::installed(path, name);
+    if (appCount < 0) learn_apps();
+    char low[3100]; if (len(path) >= 1000) return false; lower(path, low, sizeof low); const int n = len(low);
+    for (int i = 0; i < appCount; i++) { const int m = apps[i].where.n; const char *a = apps[i].where.s; if (begins(a, low) && (!a[n] || a[n] == '\\')) { name = apps[i].name; return true; } if (m > 22 && begins(low, a) && low[m] == '\\') { name = apps[i].name; return true; } }
+    return false;
+}
+
 int load_settings(int* v, int most) { const HANDLE f = own_file(L"settings.bin", false); if (f == INVALID_HANDLE_VALUE) return 0; int head[2] = {}; DWORD got = 0; int n = 0; if (ReadFile(f, head, sizeof head, &got, nullptr) && got == sizeof head && head[0] == 0x53425031 && head[1] > 0 && head[1] <= 64) { n = min(most, head[1]); if (!ReadFile(f, v, (DWORD)n * 4, &got, nullptr) || got != (DWORD)n * 4) n = 0; } CloseHandle(f); return n; }
 void save_settings(const int* v, int n) { const HANDLE f = own_file(L"settings.bin", true); if (f == INVALID_HANDLE_VALUE) return; const int head[2] = {0x53425031, n}; DWORD got; WriteFile(f, head, sizeof head, &got, nullptr); WriteFile(f, v, (DWORD)n * 4, &got, nullptr); CloseHandle(f); }
 

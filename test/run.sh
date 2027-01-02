@@ -33,7 +33,7 @@ if [ $what = speed ]; then $O/speed.exe "$2"; exit $?; fi
 mkdir -p "$T"; W="$(cygpath -w "$T")"; code=0; runs=()
 start() { local name=$1; shift; "$@" > "$T/$name.txt" 2>&1 & runs+=("$!:$name"); }
 if [ $what = disk ]; then shift; start disk $O/disk.exe "$W\\disk" "$@"; fi
-if [ $what = all ]; then start disk-1 $O/disk.exe "$W\\a" machine walking memory removing; start disk-2 $O/disk.exe "$W\\b" interrupting twins starting table; start disk-3 $O/disk.exe "$W\\c" watching; start disk-4 $O/disk.exe "$W\\d" changing; fi
+if [ $what = all ]; then start disk-1 $O/disk.exe "$W\\a" machine walking memory removing; start disk-2 $O/disk.exe "$W\\b" interrupting twins starting table rights; start disk-3 $O/disk.exe "$W\\c" watching; start disk-4 $O/disk.exe "$W\\d" changing; fi
 finish() { for r in "${runs[@]}"; do wait "${r%%:*}" || { code=1; echo "не прошло: ${r#*:}"; }; done; runs=(); }
 case $what in all|exe) finish; start exe $O/exe.exe "$W\\exe" $O/ready/SpaceBro.exe $O/fake.dll;; esac
 case $what in all) finish;; esac  # окно и деревья нагружают процессор, поэтому после диска

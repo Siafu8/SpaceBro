@@ -12,6 +12,7 @@
 #include <dwrite.h>
 #include <initializer_list>
 #include "ui.h"
+namespace win { int serve_removal(const wchar_t* line); }
 
 namespace os { bool menu_message(UINT m, WPARAM w, LPARAM l, LRESULT* r); }
 
@@ -202,7 +203,7 @@ static void dark_title(HWND hwnd) {
     const COLORREF caption = RGB(0x1a, 0x1d, 0x22); set(hwnd, 35, &caption, sizeof caption);  // в Windows 11 полоса сливается с панелью
 }
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
-    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX); if (const int code = win::serve_removal(GetCommandLineW()); code >= 0) return code;  // помощник с правами: без окна, сделал дело и вышел
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     dpi = (float)GetDpiForSystem() / 96.f; QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&begun); last = begun; input.x = input.y = -1000;
     if (!start_drawing()) { MessageBoxW(nullptr, L"SpaceBro работает на Windows 10 и 11.", L"SpaceBro", MB_ICONERROR); return 1; }
