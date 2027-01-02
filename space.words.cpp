@@ -57,7 +57,7 @@ extern const Word WORDS[] = {
     {"Большие и давно забытые", "Великі й давно забуті", "Big and long forgotten"}, {"Файлы от 500 МБ, которые не менялись больше года.", "Файли від 500 МБ, які не змінювалися понад рік.", "Files over 500 MB that have not changed for more than a year."},
 
     // Окно
-    {"SpaceBro 2.1.1, автор Siafu", "SpaceBro 2.1.1, автор Siafu", "SpaceBro 2.1.1 by Siafu"}, {"Карта", "Карта", "Map"}, {"Кольца", "Кільця", "Rings"}, {"Список", "Список", "List"}, {"Тип", "Тип", "Type"}, {"Давность", "Давність", "Age"},
+    {"SpaceBro 2.2, автор Siafu", "SpaceBro 2.2, автор Siafu", "SpaceBro 2.2 by Siafu"}, {"Карта", "Карта", "Map"}, {"Кольца", "Кільця", "Rings"}, {"Список", "Список", "List"}, {"Тип", "Тип", "Type"}, {"Давность", "Давність", "Age"},
     {"Диск", "Диск", "Drive"}, {"Съёмный", "Знімний", "Removable"}, {"Все диски", "Усі диски", "All drives"}, {"Все диски сразу", "Усі диски разом", "All drives at once"}, {"из", "з", "of"}, {"свободно %", "вільно %", "% free"},
     {"Секунду, докладываю в корзину", "Секунду, докладаю в кошик", "One second, still filling the bin"}, {"Остановил. Показываю то, что успел посчитать", "Зупинив. Показую те, що встиг порахувати", "Stopped. Showing what I have counted so far"}, {"Windows не пустила в %", "Windows не пустила в %", "Windows did not let me into %"},
     {"Назад, Alt+←", "Назад, Alt+←", "Back, Alt+←"}, {"Вперёд, Alt+→", "Вперед, Alt+→", "Forward, Alt+→"}, {"На уровень выше, Backspace", "На рівень вище, Backspace", "Up one level, Backspace"}, {"Меньше подробностей, Ctrl и минус", "Менше подробиць, Ctrl і мінус", "Less detail, Ctrl and minus"}, {"Больше подробностей, Ctrl и плюс", "Більше подробиць, Ctrl і плюс", "More detail, Ctrl and plus"},

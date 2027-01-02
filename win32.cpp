@@ -12,9 +12,15 @@
 #include <dwrite.h>
 #include <initializer_list>
 #include "ui.h"
+#ifdef SETUP  // то же окно у установщика: свой размер, не тянется, без меню Проводника
+int app_before(const wchar_t* line);
+static const DWORD FRAME = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX; static const float WIDE0 = 880, TALL0 = 560; static const wchar_t CLASS[] = L"SiafuSetup";
+#else
 namespace win { int serve_removal(const wchar_t* line); }
-
 namespace os { bool menu_message(UINT m, WPARAM w, LPARAM l, LRESULT* r); }
+static int app_before(const wchar_t* line) { return win::serve_removal(line); }  // помощник с правами: без окна, сделал дело и вышел
+static const DWORD FRAME = WS_OVERLAPPEDWINDOW; static const float WIDE0 = 1280, TALL0 = 780; static const wchar_t CLASS[] = L"SiafuSpaceBro";
+#endif
 
 static ID2D1Factory* d2d;
 static IDWriteFactory* dwrite;
@@ -104,7 +110,7 @@ static bool make_target(HWND hwnd, D2D1_SIZE_U size) {
 static void show_cursor() { static const LPCWSTR SHAPE[] = {IDC_ARROW, IDC_HAND, IDC_IBEAM}; SetCursor(LoadCursorW(nullptr, SHAPE[shown])); }
 static void draw(HWND hwnd) {
     RECT r; GetClientRect(hwnd, &r); dirty = false; if (r.right < 8 || r.bottom < 8) { repaint = false; return; }
-    if (!rt && !make_target(hwnd, {(UINT32)r.right, (UINT32)r.bottom})) { static int tries; if (++tries > 30) { MessageBoxW(hwnd, L"Direct2D не запустился. Поможет обновление драйвера видеокарты.", L"SpaceBro", MB_ICONERROR); ExitProcess(1); } Sleep(100); dirty = true; return; }
+    if (!rt && !make_target(hwnd, {(UINT32)r.right, (UINT32)r.bottom})) { static int tries; if (++tries > 30) { MessageBoxW(hwnd, L"Direct2D не запустился. Поможет обновление драйвера видеокарты.", L"Siafu", MB_ICONERROR); ExitProcess(1); } Sleep(100); dirty = true; return; }
     input.dt = min(.05f, seconds(last)); QueryPerformanceCounter(&last); input.now = seconds(begun); input.ctrl = GetKeyState(VK_CONTROL) < 0;
     repaint = false; wanted = ARROW; gfx::clips = 0; rt->BeginDraw(); rt->Clear(color(rgb(0x14171b)));
     app_frame(input, (float)r.right / dpi, (float)r.bottom / dpi); while (gfx::clips) gfx::unclip();
@@ -139,7 +145,9 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER: if (sizing && (dirty || repaint)) draw(hwnd); return 0;  // пока окно тащат, главный цикл стоит
         case WM_PAINT: ValidateRect(hwnd, nullptr); return 0;
         case WM_ERASEBKGND: return 1;
+#ifndef SETUP
         case WM_GETMINMAXINFO: { RECT r = {0, 0, (LONG)(760 * dpi), (LONG)(500 * dpi)}; AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, (UINT)(96 * dpi)); ((MINMAXINFO*)lp)->ptMinTrackSize = {r.right - r.left, r.bottom - r.top}; return 0; }
+#endif
         case WM_DPICHANGED: { dpi = (float)LOWORD(wp) / 96.f; if (rt) rt->SetDpi(96 * dpi, 96 * dpi); const RECT& to = *(RECT*)lp; SetWindowPos(hwnd, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE); return 0; }
         case WM_SETTINGCHANGE: { BOOL moves = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0); calm = !moves; break; }
         case WM_DEVICECHANGE: disksMoved = dirty = true; break;
@@ -170,7 +178,9 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, w, -1, path, sizeof path, nullptr, nullptr) > 0) app_drop(path);
             SetForegroundWindow(hwnd); dirty = true; return 0;
         }
+#ifndef SETUP
         case WM_INITMENUPOPUP: case WM_DRAWITEM: case WM_MEASUREITEM: case WM_MENUCHAR: { LRESULT r = 0; if (os::menu_message(msg, wp, lp, &r)) return msg == WM_MENUCHAR ? r : msg == WM_INITMENUPOPUP ? 0 : TRUE; break; }
+#endif
         case WM_CLOSE: {
             WINDOWPLACEMENT p = {}; p.length = sizeof p; if (GetWindowPlacement(hwnd, &p)) { const RECT& r = p.rcNormalPosition; place[0] = r.left; place[1] = r.top; place[2] = r.right - r.left; place[3] = r.bottom - r.top; place[4] = p.showCmd == SW_SHOWMAXIMIZED || (p.showCmd == SW_SHOWMINIMIZED && p.flags & WPF_RESTORETOMAXIMIZED); }
             dirty = true; if (app_close()) DestroyWindow(hwnd); return 0;
@@ -203,17 +213,17 @@ static void dark_title(HWND hwnd) {
     const COLORREF caption = RGB(0x1a, 0x1d, 0x22); set(hwnd, 35, &caption, sizeof caption);  // в Windows 11 полоса сливается с панелью
 }
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
-    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX); if (const int code = win::serve_removal(GetCommandLineW()); code >= 0) return code;  // помощник с правами: без окна, сделал дело и вышел
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX); if (const int code = app_before(GetCommandLineW()); code >= 0) return code;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     dpi = (float)GetDpiForSystem() / 96.f; QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&begun); last = begun; input.x = input.y = -1000;
-    if (!start_drawing()) { MessageBoxW(nullptr, L"SpaceBro работает на Windows 10 и 11.", L"SpaceBro", MB_ICONERROR); return 1; }
+    if (!start_drawing()) { MessageBoxW(nullptr, L"Нужна Windows 10 или 11. Windows 10 or 11 is needed.", L"Siafu", MB_ICONERROR); return 1; }
     app_load();
 
-    WNDCLASSEXW wc = {}; wc.cbSize = sizeof wc; wc.lpfnWndProc = proc; wc.hInstance = inst; wc.lpszClassName = L"SiafuSpaceBro"; wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1)); RegisterClassExW(&wc);
+    WNDCLASSEXW wc = {}; wc.cbSize = sizeof wc; wc.lpfnWndProc = proc; wc.hInstance = inst; wc.lpszClassName = CLASS; wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1)); RegisterClassExW(&wc);
     wchar_t title[128]; MultiByteToWideChar(CP_UTF8, 0, APP_TITLE, -1, title, 128);
-    RECT r = {0, 0, (LONG)(1280 * dpi), (LONG)(780 * dpi)}, area; SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
-    AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, (UINT)(96 * dpi)); const int tw = (int)min(r.right - r.left, area.right - area.left), th = (int)min(r.bottom - r.top, area.bottom - area.top);
-    const HWND hwnd = window = CreateWindowExW(WS_EX_ACCEPTFILES, wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, area.left + ((area.right - area.left) - tw) / 2, area.top + ((area.bottom - area.top) - th) / 2, tw, th, nullptr, nullptr, inst, nullptr); if (!hwnd) return 1;
+    RECT r = {0, 0, (LONG)(WIDE0 * dpi), (LONG)(TALL0 * dpi)}, area; SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
+    AdjustWindowRectExForDpi(&r, FRAME, FALSE, 0, (UINT)(96 * dpi)); const int tw = (int)min(r.right - r.left, area.right - area.left), th = (int)min(r.bottom - r.top, area.bottom - area.top);
+    const HWND hwnd = window = CreateWindowExW(WS_EX_ACCEPTFILES, wc.lpszClassName, title, FRAME, area.left + ((area.right - area.left) - tw) / 2, area.top + ((area.bottom - area.top) - th) / 2, tw, th, nullptr, nullptr, inst, nullptr); if (!hwnd) return 1;
     const UINT real = GetDpiForWindow(hwnd); if (real) dpi = (float)real / 96.f;
     bool big = false; if (place[2] > 200 && place[3] > 200) {  // там же, где закрыли, если этот экран ещё на месте
         WINDOWPLACEMENT p = {}; p.length = sizeof p; p.showCmd = SW_HIDE; p.rcNormalPosition = {place[0], place[1], place[0] + place[2], place[1] + place[3]}; RECT grip = {place[0] + 60, place[1], place[0] + place[2] - 60, place[1] + 40};

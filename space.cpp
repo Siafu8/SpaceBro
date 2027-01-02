@@ -2,7 +2,7 @@
 #include "space.pages.h"
 
 const char* const APP_TITLE = "SpaceBro";
-static const char* const ABOUT = "SpaceBro 2.1.1, автор Siafu";
+static const char* const ABOUT = "SpaceBro 2.2, автор Siafu";
 static bool finished; static u32 changesSeen; static u64 laidWeight;
 static const char* const VIEWS[] = {"Карта", "Кольца", "Список"}; static const char* const MODES[] = {"Тип", "Давность"}; static const char* const LANGS[] = {"RU", "UK", "EN"};
 

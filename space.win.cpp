@@ -526,7 +526,10 @@ bool installed(const char* path, Label& name) {
 int load_settings(int* v, int most) { const HANDLE f = own_file(L"settings.bin", false); if (f == INVALID_HANDLE_VALUE) return 0; int head[2] = {}; DWORD got = 0; int n = 0; if (ReadFile(f, head, sizeof head, &got, nullptr) && got == sizeof head && head[0] == 0x53425031 && head[1] > 0 && head[1] <= 64) { n = min(most, head[1]); if (!ReadFile(f, v, (DWORD)n * 4, &got, nullptr) || got != (DWORD)n * 4) n = 0; } CloseHandle(f); return n; }
 void save_settings(const int* v, int n) { const HANDLE f = own_file(L"settings.bin", true); if (f == INVALID_HANDLE_VALUE) return; const int head[2] = {0x53425031, n}; DWORD got; WriteFile(f, head, sizeof head, &got, nullptr); WriteFile(f, v, (DWORD)n * 4, &got, nullptr); CloseHandle(f); }
 
-int system_language() { if (spoken >= 0) return spoken; const LANGID l = PRIMARYLANGID(GetUserDefaultUILanguage()); return l == LANG_UKRAINIAN ? UK : l == LANG_RUSSIAN || l == LANG_BELARUSIAN || l == LANG_KAZAK ? RU : EN; }
+int system_language() {
+    if (spoken >= 0) return spoken;
+    if (const HANDLE f = own_file(L"language", false); f != INVALID_HANDLE_VALUE) { char c[2] = {}; DWORD got = 0; ReadFile(f, c, 2, &got, nullptr); CloseHandle(f); if (got == 2) { if (c[0] == 'r' && c[1] == 'u') return RU; if (c[0] == 'u' && c[1] == 'k') return UK; if (c[0] == 'e' && c[1] == 'n') return EN; } }  // выбрали в установщике
+    const LANGID l = PRIMARYLANGID(GetUserDefaultUILanguage()); return l == LANG_UKRAINIAN ? UK : l == LANG_RUSSIAN || l == LANG_BELARUSIAN || l == LANG_KAZAK ? RU : EN; }
 
 // Родное меню Проводника: копировать, свойства, архиваторы. Чужие дополнения в окно с правами администратора не пускаем.
 static IContextMenu2* menu2; static IContextMenu3* menu3;

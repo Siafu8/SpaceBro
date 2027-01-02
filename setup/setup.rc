@@ -1,0 +1,17 @@
+1 ICON "icon.ico"
+1 24 "app.manifest"
+1 VERSIONINFO
+FILEVERSION @NUMBER@
+PRODUCTVERSION @NUMBER@
+FILETYPE 1
+{
+  BLOCK "StringFileInfo" { BLOCK "040904B0" {
+    VALUE "FileDescription", "@NAME@ setup"
+    VALUE "ProductName", "@NAME@"
+    VALUE "CompanyName", "Siafu"
+    VALUE "FileVersion", "@VERSION@"
+    VALUE "ProductVersion", "@VERSION@"
+    VALUE "OriginalFilename", "@NAME@-Setup.exe"
+  } }
+  BLOCK "VarFileInfo" { VALUE "Translation", 0x0409, 1200 }
+}
