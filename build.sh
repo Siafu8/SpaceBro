@@ -2,8 +2,9 @@
 # bash build.sh            builds exe/SpaceBro.exe
 # Your own paths: MINGW=folder with g++.exe, OUT=folder for the exe
 cd "$(dirname "$0")"
-MINGW="${MINGW:-/c/Program Files/JetBrains/CLion 2024.3.5/bin/mingw/bin}"; [ -d "$MINGW" ] && export PATH="$MINGW:$PATH"
-command -v g++ > /dev/null || { echo "g++ from MinGW-w64 is needed. Point to its folder: MINGW=/c/mingw64/bin bash build.sh"; exit 1; }
+[ -n "$MINGW" ] && export PATH="$MINGW:$PATH"
+for d in "$HOME/w64devkit/bin" /c/w64devkit/bin /c/mingw64/bin /c/msys64/mingw64/bin; do command -v g++ > /dev/null || { [ -x "$d/g++.exe" ] && export PATH="$PATH:$d"; }; done
+command -v g++ > /dev/null || { echo "g++ from MinGW-w64 is needed, for example w64devkit. Point to its folder: MINGW=/c/w64devkit/bin bash build.sh"; exit 1; }
 OUT="${OUT:-exe}"; mkdir -p "$OUT" .build; windres icon.rc -o .build/icon.o || exit 1
 FILES="space tree advice map list words demo win copies remove table"; fail=
 newest="$(ls -t *.h build.sh | head -1)"  # a newer header rebuilds everything
