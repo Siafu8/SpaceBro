@@ -26,7 +26,7 @@ A drive C with 1.24 million files and folders is scanned in 5 to 8 seconds. That
 
 **Clean up.** Nine kinds of clutter: browser and graphics card caches, temporary files, crash leftovers, forgotten `node_modules`, old installers and more. Safe ones are marked green. For the rest the program asks you to look first.
 
-**Duplicates.** Identical files from 1 MB up. It compares whole contents, so the names may differ. One copy always stays.
+**Duplicates.** Identical personal files from 1 MB up: videos, photos, music, documents, archives and installers. It compares whole contents, so the names may differ. One copy always stays. Files inside apps, games and projects are never offered, because each of them is needed right where it is.
 
 **What grew.** Folders that gained more than 10 MB since last week.
 
@@ -89,7 +89,7 @@ The program appears in `exe/SpaceBro.exe`. With `--demo` it opens a made-up driv
 MINGW=/c/mingw64/bin bash test/run.sh
 ```
 
-9063 checks in under a minute.
+10654 checks in under a minute.
 
 | What is checked | Checks |
 |---|---|
