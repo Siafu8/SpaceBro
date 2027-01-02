@@ -103,8 +103,8 @@ static void words() {
         ok(times(w.ru, '|') == times(w.uk, '|') && (times(w.ru, '|') ? times(w.en, '|') == 1 : !times(w.en, '|')), "формы слова: %s", w.ru); { const string uk = w.uk; bool clean = true; for (const char* bad : {"ы", "э", "ъ", "ё", "Ы", "Э", "Ё"}) clean &= uk.find(bad) == string::npos; ok(clean, "русская буква в украинском: %s", w.uk); }
         lang = UK; const bool a = !strcmp(T(w.ru), w.uk); lang = EN; const bool b = !strcmp(T(w.ru), w.en); lang = RU; ok(a && b && T(w.ru) == w.ru, "не находится: %s", w.ru);
     }
-    static const std::set<string> FREE = {"тб", "гб", "г", "мб", "кб", "т", "м", "к", "б", "год", "лет", "рок", "рік", "мес", "міс", "нед", "тиж", "д", "\\загрузки", "\\завантаження"};  // единицы фильтра и имена папок
-    for (const char* f : {"space.cpp", "space.pages.h", "space.tiles.h", "space.ui.h", "space.state.h", "space.advice.cpp", "space.tree.cpp", "space.list.cpp", "space.map.cpp", "space.win.cpp", "space.copies.cpp", "space.remove.cpp", "space.table.cpp"}) for (const string& s : phrases(f)) { used.insert(s); if (!FREE.count(s)) ok(known.count(s), "нет перевода в %s: %s", f, s.c_str()); }
+    static const std::set<string> FREE = {"тб", "гб", "г", "мб", "кб", "т", "м", "к", "б", "год", "лет", "рок", "рік", "мес", "міс", "нед", "тиж", "д", "\\загрузки", "\\завантаження", "копия", "копія", "установ", "встанов"};  // единицы фильтра и имена папок
+    for (const char* f : {"space.cpp", "space.pages.h", "space.tiles.h", "space.ui.h", "space.state.h", "space.advice.cpp", "space.tree.cpp", "space.list.cpp", "space.map.cpp", "space.win.cpp", "space.copies.cpp", "space.remove.cpp", "space.table.cpp"}) for (const string& s : phrases(f)) { used.insert(s); if (!FREE.count(s) && s.find('|') == string::npos && s[0] != '\\') ok(known.count(s), "нет перевода в %s: %s", f, s.c_str()); }
     for (const string& s : known) ok(used.count(s), "лишний перевод: %s", s.c_str()); lang = EN; ok(!strcmp(T("такой фразы нет"), "такой фразы нет"), "незнакомая фраза остаётся собой"); lang = RU;
 }
 // ---------- Защита ----------
@@ -129,6 +129,33 @@ static void guard() {
 }
 // ---------- Дерево ----------
 static void trees() {
+    group("Личное и чужое");  // 02.01.2027 версия 2.1 предложила убрать «копии» внутри работающих программ. Пути ниже оттуда
+    const auto plant = [](const vector<string>& paths, const char* root = nullptr) {
+        std::map<string, int> at; const string top = root ? root : paths[0].substr(0, 3); at[top] = add_node(-1, top.c_str(), 0, true, 0);
+        for (const string& p : paths) { int up = at[top]; for (size_t from = top.size() + (top.back() != '\\');;) { const size_t to = p.find('\\', from); const string part = p.substr(from, to == string::npos ? to : to - from), whole_ = p.substr(0, to); if (to == string::npos) { add_node(up, part.c_str(), 5 << 20, false, 0); break; } auto it = at.find(whole_); if (it == at.end()) it = at.emplace(whole_, add_node(up, part.c_str(), 0, true, 0)).first; up = it->second; from = to + 1; } }
+        finish_tree(); judge_afresh(); return personal(find_path(paths[0]));
+    };
+    for (const vector<string>& c : vector<vector<string>>{
+        {"C:\\Users\\me\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\site-packages\\PIL\\картинка.png"}, {"C:\\Users\\me\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\site-packages\\PIL\\_imaging.cp313-win_amd64.pyd"}, {"C:\\Users\\me\\AppData\\Roaming\\Adobe\\CCX Welcome\\data\\assets\\ролик.mp4"},
+        {"C:\\Users\\me\\AppData\\Roaming\\riot-client-ux\\Cache\\видео.webm"}, {"C:\\Users\\me\\.platformio\\packages\\toolchain\\bin\\gcc.exe"}, {"C:\\Users\\me\\.gradle\\caches\\modules\\архив.zip"}, {"C:\\Users\\me\\.vscode\\extensions\\x\\снимок.png"}, {"C:\\Users\\me\\.cache\\codex-runtimes\\native\\poppler.zip"}, {"C:\\Users\\me\\PycharmProjects\\P1\\.venv\\Scripts\\книга.pdf"},
+        {"C:\\Users\\me\\PycharmProjects\\Учёба\\данные.csv", "C:\\Users\\me\\PycharmProjects\\Учёба\\main.py"}, {"C:\\SQL2022\\Developer_ENU\\x64\\Setup\\SQL_AS.MSI", "C:\\SQL2022\\Developer_ENU\\autorun.inf"}, {"C:\\Users\\me\\Downloads\\ffmpeg\\doc\\справка.pdf", "C:\\Users\\me\\Downloads\\ffmpeg\\bin\\ffmpeg.exe", "C:\\Users\\me\\Downloads\\ffmpeg\\avcodec.dll"},
+        {"D:\\Игры\\Гонки\\movies\\заставка.mp4"}, {"D:\\Моё\\Гонки\\movies\\заставка.mp4", "D:\\Моё\\Гонки\\race.exe"}, {"D:\\Моё\\Гонки\\музыка.ogg", "D:\\Моё\\Гонки\\race.exe", "D:\\Моё\\Гонки\\настройки.ini"}, {"D:\\Моё\\Квест\\Квест_Data\\кино.mp4"}, {"D:\\Моё\\Прога\\справка.pdf", "D:\\Моё\\Прога\\unins000.exe"}, {"D:\\Монтаж\\фильм\\исходники\\кадр.mp4", "D:\\Монтаж\\фильм\\фильм.prproj"},
+        {"D:\\Работы\\сайт\\фоны\\фон.png", "D:\\Работы\\сайт\\index.html"}, {"D:\\Работы\\бот\\backup.zip", "D:\\Работы\\бот\\package.json"}, {"D:\\Модели\\дом\\текстуры\\кирпич.png", "D:\\Модели\\дом\\дом.blend"}, {"D:\\Машина\\win\\образ.iso", "D:\\Машина\\win.vmx"}, {"D:\\Репозиторий\\снимки\\1.png", "D:\\Репозиторий\\.git\\HEAD"},
+        {"D:\\Фото\\2019\\library.dll"}, {"D:\\Фото\\2019\\база.dat"}, {"D:\\Фото\\2019\\что-то"}, {"D:\\Фото\\2019\\код.js"}, {"D:\\Музыка\\звук.bank"}, {"D:\\Диски\\windows.vhdx"}})
+        ok(!plant(c), "это не личный файл: %s", c[0].c_str());
+    for (const vector<string>& c : vector<vector<string>>{
+        {"C:\\Users\\me\\Downloads\\архив.zip", "C:\\Users\\me\\Downloads\\prog.dll", "C:\\Users\\me\\Downloads\\tool.exe", "C:\\Users\\me\\Downloads\\data.json"}, {"C:\\Users\\me\\Desktop\\кот.png", "C:\\Users\\me\\Desktop\\index.html"}, {"C:\\Users\\me\\Desktop\\Картинки\\кот.png"}, {"C:\\Users\\me\\Videos\\2020\\море.mp4", "C:\\Users\\me\\package.json"}, {"C:\\Users\\me\\OneDrive\\Документы\\книга.pdf"}, {"C:\\Users\\me\\Downloads\\Telegram Desktop\\ролик.mp4"},
+        {"D:\\Фото\\2019\\IMG_1.jpg", "D:\\Фото\\2019\\IMG_1.json"}, {"D:\\Установщики\\game_setup.exe", "D:\\Установщики\\старые\\x.zip"}, {"D:\\Загрузки\\setup.exe", "D:\\Загрузки\\program.exe", "D:\\Загрузки\\x.ini"}, {"C:\\Temp\\фильм.mkv", "C:\\Temp\\a.dll"}, {"D:\\фильм.mkv", "D:\\start.bat"}, {"E:\\Музыка\\альбом\\песня.flac", "E:\\Музыка\\альбом\\desktop.ini"}})
+        ok(plant(c), "это личный файл: %s", c[0].c_str());
+    ok(!plant({"D:\\Игры\\Гонки\\movies\\заставка.mp4"}, "D:\\Игры\\Гонки\\movies"), "проверили папку внутри игры"); ok(!plant({"C:\\Users\\me\\AppData\\Local\\X\\видео.mp4"}, "C:\\Users\\me\\AppData\\Local\\X"), "проверили папку внутри AppData"); ok(plant({"D:\\Фото\\2019\\море.jpg"}, "D:\\Фото\\2019"), "проверили одну папку с фото");
+    const auto modules = [&](const vector<string>& c) { plant(c); find_advice(); for (int i = 0; i < adviceCount; i++) if (!strcmp(advice[i].title, "Забытые node_modules")) return true; return false; };
+    ok(modules({"D:\\Проект\\node_modules\\a.js", "D:\\Проект\\package.json"}), "node_modules своего проекта"); ok(!modules({"C:\\Users\\me\\.vscode\\extensions\\x\\node_modules\\a.js", "C:\\Users\\me\\.vscode\\extensions\\x\\package.json"}), "расширение VS Code"); ok(!modules({"D:\\Прога\\resources\\app\\node_modules\\a.js", "D:\\Прога\\resources\\app\\package.json", "D:\\Прога\\x.dll"}), "программа на Electron");
+    for (const vector<string>& c : vector<vector<string>>{{"C:\\Users\\me\\Downloads\\portable\\tool.exe", "C:\\Users\\me\\Downloads\\portable\\a.dll"}, {"D:\\Моё\\Гонки\\data.zip", "D:\\Моё\\Гонки\\race.exe", "D:\\Моё\\Гонки\\x.dat"}}) { plant(c); nodes[find_path(c[0])].size = 900ull << 20; finish_tree(); find_advice(); for (int i = 0; i < adviceCount; i++) for (int k = 0; k < advice[i].count; k++) ok(path_text(adviceNodes[advice[i].first + k]) != c[0], "совет убрать часть программы: %s", c[0].c_str()); }
+    for (int i = 0; i < 240; i++) {  // стоит положить рядом или выше библиотеку, и файл перестаёт быть личным
+        dice.seed(5200u + (unsigned)i); string path = "D:"; vector<string> up; for (int k = 1 + pick(6); k; k--) { path += "\\п" + std::to_string(pick(900)); up.push_back(path); } path += "\\видео.mp4"; static const char* const SIGN[] = {"x.dll", "x.pyd", "package.json", "x.prproj", "x.cpp", "unins001.exe"};
+        ok(plant({path}), "личный: %s", path.c_str()); ok(!plant({path, up[(size_t)pick((int)up.size())] + "\\" + SIGN[pick(6)]}), "рядом программа или проект: %s", path.c_str());
+    }
+
     group("Случайные деревья: суммы, даты, состав"); for (int i = 0; i < 130; i++) { if (other_part()) continue; grow((unsigned)i + 1, between(1, i < 100 ? 400 : 6000)); string why = sums(); if (why.empty()) recount(0, why); ok(why.empty(), "дерево %d: %s", i, why.c_str()); }
     group("Перемены на ходу: удаление пачкой, рост, новые файлы");  // так дерево меняет наблюдение за диском
     for (int i = 0; i < 120; i++) {

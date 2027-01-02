@@ -88,10 +88,10 @@ int drives(Drive* out) {
     return 3;
 }
 void find_copies() {
-    copiesCount = 0; int used = 0;
+    copiesCount = 0; int used = 0; judge_afresh();
     for (int t = 1; t < 9; t++) {
         Copies c = {used, 0, 0};
-        for (int i = 0; i < twins; i++) if (twin[i][1] == t) { copyNodes[used++] = twin[i][0]; c.count++; c.size = nodes[twin[i][0]].size; }
+        for (int i = 0; i < twins; i++) if (twin[i][1] == t && personal(twin[i][0])) { copyNodes[used++] = twin[i][0]; c.count++; c.size = nodes[twin[i][0]].size; }
         if (c.count < 2) continue;
         int at = copiesCount++; for (; at > 0 && copies[at - 1].size < c.size; at--) copies[at] = copies[at - 1];
         copies[at] = c;
@@ -156,6 +156,7 @@ u64 bin_size(const char*) { return 3ull << 30; }
 void open_settings(const char* page) { demo::ask("настройки", page); }
 const u32* preview(int, int&, int&, u32&) { return nullptr; }
 u64 length_of(int n) { return nodes[n].size; }
+void peek(const char*, void (*)(void*, const char*, bool), void*) {}
 bool pick_folder(Label& out) { out = demo::picked; return out.n > 0; }
 void save_table(int, const char* name, const Filter&) { demo::ask("таблица", name); demo::table = 1; }
 int table_state() { const int now = demo::table; if (now == 2) demo::table = 0; return now; }

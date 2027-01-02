@@ -23,17 +23,17 @@ static void walking() {
     }
 
     fresh("Обход: жёсткие ссылки считаются один раз");
-    make(L"раз"); make(L"два"); make(L"WinSxS"); write(L"раз\\общий.bin", 2 * MB, 3); CreateHardLinkW(full(L"два\\второе имя.bin").c_str(), full(L"раз\\общий.bin").c_str(), nullptr); CreateHardLinkW(full(L"WinSxS\\запас.bin").c_str(), full(L"раз\\общий.bin").c_str(), nullptr); write(L"два\\один.bin", 1 * MB, 4);
+    make(L"раз"); make(L"два"); make(L"WinSxS"); write(L"раз\\общий.zip", 2 * MB, 3); CreateHardLinkW(full(L"два\\второе имя.zip").c_str(), full(L"раз\\общий.zip").c_str(), nullptr); CreateHardLinkW(full(L"WinSxS\\запас.zip").c_str(), full(L"раз\\общий.zip").c_str(), nullptr); write(L"два\\один.zip", 1 * MB, 4);
     string counted; for (int turn = 0; turn < 6; turn++) {
-        CHECK(scan(rootUtf)); ok(nodes[0].size == 3ull * MB, "всего %llu", nodes[0].size); int linked = 0; string now; for (const char* n : {"общий.bin", "второе имя.bin", "запас.bin"}) { const int i = by_name(n); if (nodes[i].flag & LINKED) { linked++; ok(!nodes[i].size, "второе имя не занимает места"); } else now = n; }
-        ok(linked == 2 && now != "запас.bin" && (counted.empty() || counted == now), "размер у «%s», а раньше был у «%s»", now.c_str(), counted.c_str()); counted = now;
+        CHECK(scan(rootUtf)); ok(nodes[0].size == 3ull * MB, "всего %llu", nodes[0].size); int linked = 0; string now; for (const char* n : {"общий.zip", "второе имя.zip", "запас.zip"}) { const int i = by_name(n); if (nodes[i].flag & LINKED) { linked++; ok(!nodes[i].size, "второе имя не занимает места"); } else now = n; }
+        ok(linked == 2 && now != "запас.zip" && (counted.empty() || counted == now), "размер у «%s», а раньше был у «%s»", now.c_str(), counted.c_str()); counted = now;
     }
 
     fresh("Обход: сжатые и дырявые файлы");
-    { string s((size_t)(4 * MB), 0); for (size_t i = 0; i < s.size(); i++) s[i] = i / 65536 % 2 ? (char)dice() : 'a'; write(L"обычный.bin", s); write(L"сжатый.bin", s); }
-    { const HANDLE h = CreateFileW(full(L"сжатый.bin").c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr); USHORT how = COMPRESSION_FORMAT_DEFAULT; DWORD n; DeviceIoControl(h, FSCTL_SET_COMPRESSION, &how, sizeof how, nullptr, 0, &n, nullptr); CloseHandle(h); }
-    { const HANDLE h = CreateFileW(full(L"дыра.bin").c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); DWORD n; DeviceIoControl(h, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &n, nullptr); LARGE_INTEGER to; to.QuadPart = 300ll * MB; SetFilePointerEx(h, to, nullptr, FILE_BEGIN); SetEndOfFile(h); CloseHandle(h); }
-    CHECK(scan(rootUtf)); CHECK(differs().empty()); CHECK(nodes[by_name("обычный.bin")].size == 4ull * MB); ok(nodes[by_name("сжатый.bin")].size < 3ull * MB, "сжатый занимает %llu", nodes[by_name("сжатый.bin")].size); ok(nodes[by_name("дыра.bin")].size < 1ull * MB, "дыра занимает %llu", nodes[by_name("дыра.bin")].size); CHECK(os::length_of(by_name("дыра.bin")) == 300ull * MB);
+    { string s((size_t)(4 * MB), 0); for (size_t i = 0; i < s.size(); i++) s[i] = i / 65536 % 2 ? (char)dice() : 'a'; write(L"обычный.zip", s); write(L"сжатый.zip", s); }
+    { const HANDLE h = CreateFileW(full(L"сжатый.zip").c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr); USHORT how = COMPRESSION_FORMAT_DEFAULT; DWORD n; DeviceIoControl(h, FSCTL_SET_COMPRESSION, &how, sizeof how, nullptr, 0, &n, nullptr); CloseHandle(h); }
+    { const HANDLE h = CreateFileW(full(L"дыра.zip").c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); DWORD n; DeviceIoControl(h, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0, &n, nullptr); LARGE_INTEGER to; to.QuadPart = 300ll * MB; SetFilePointerEx(h, to, nullptr, FILE_BEGIN); SetEndOfFile(h); CloseHandle(h); }
+    CHECK(scan(rootUtf)); CHECK(differs().empty()); CHECK(nodes[by_name("обычный.zip")].size == 4ull * MB); ok(nodes[by_name("сжатый.zip")].size < 3ull * MB, "сжатый занимает %llu", nodes[by_name("сжатый.zip")].size); ok(nodes[by_name("дыра.zip")].size < 1ull * MB, "дыра занимает %llu", nodes[by_name("дыра.zip")].size); CHECK(os::length_of(by_name("дыра.zip")) == 300ull * MB);
     CHECK(compared()); ok(copiesCount == 1 && copies[0].count == 2, "сжатый файл и обычный одинаковы внутри, групп %d", copiesCount);  // раньше сравнивалось место, а не длина
 
     fresh("Обход: длинные пути");
@@ -58,7 +58,7 @@ static void walking() {
 }
 // ---------- Отмены и наложения ----------
 static void interrupting() {
-    fresh("Отмена и новая проверка посреди старой"); make(L"много"); make(L"мало"); write(L"мало\\один.bin", 50000, 1); for (int d = 0; d < 24; d++) { const wide_ p = L"много\\" + std::to_wstring(d); make(p); for (int i = 0; i < 40; i++) write(p + L"\\" + std::to_wstring(i) + L".bin", i < 2 ? MB + MB / 2 : 9000, i); }
+    fresh("Отмена и новая проверка посреди старой"); make(L"много"); make(L"мало"); write(L"мало\\один.zip", 50000, 1); for (int d = 0; d < 24; d++) { const wide_ p = L"много\\" + std::to_wstring(d); make(p); for (int i = 0; i < 40; i++) write(p + L"\\" + std::to_wstring(i) + L".zip", i < 2 ? MB + MB / 2 : 9000, i); }
     const Label many_(under("много").c_str()), few(under("мало").c_str());
     for (int k = 0; k < 24; k++) { os::scan(&many_, 1); if (k % 3) Sleep((DWORD)(k % 7)); const ULONGLONG t = GetTickCount64(); os::stop(); if (k % 2) ok(scanned() && GetTickCount64() - t < 3000, "отмена %d", k); else { os::scan(&few, 1); const bool done = scanned(); ok(done && nodes[0].files == 1 && !os::stopped_early(), "после отмены другая папка %d: файлов %d", k, nodes[0].files); } }
     { int early = 0; for (int k = 0; k < 20; k++) { os::scan(&many_, 1); os::stop(); const bool done = scanned(); ok(done && (os::stopped_early() || nodes[0].files == 960), "остановка сразу после начала %d", k); early += os::stopped_early(); } ok(early >= 15, "остановка сразу после начала сработала %d раз из 20", early); }
@@ -91,24 +91,29 @@ static void changing() {
 }
 // ---------- Копии ----------
 static void twins() {
-    fresh("Копии: сравнение содержимого"); make(L"а"); make(L"б"); write(L"а\\копия 1.bin", 3 * MB, 7); write(L"б\\совсем другое имя.dat", 3 * MB, 7); write(L"а\\почти.bin", 3 * MB, 8); write(L"а\\маленький.bin", 500 * KB, 7); write(L"б\\маленький.bin", 500 * KB, 7);
-    { string t = blob(3 * MB, 7); t[700000] = 9; write(L"б\\разница в середине.bin", t); string s = blob(3 * MB, 7); s.pop_back(); write(L"б\\короче на байт.bin", s); }  // края и место на диске те же, внутри другое
-    CHECK(scan(rootUtf)); CHECK(os::copies_progress() < 0); CHECK(compared()); ok(copiesCount == 1 && copies[0].count == 2 && copies[0].size == 3ull * MB, "групп %d", copiesCount); for (int i = 0; copiesCount && i < copies[0].count; i++) { const string n = name_of(copyNodes[copies[0].first + i]); ok(n == "копия 1.bin" || n == "совсем другое имя.dat", "в копиях %s", n.c_str()); }
+    fresh("Копии: сравнение содержимого"); make(L"а"); make(L"б"); write(L"а\\копия 1.zip", 3 * MB, 7); write(L"б\\совсем другое имя.zip", 3 * MB, 7); write(L"а\\почти.zip", 3 * MB, 8); write(L"а\\маленький.zip", 500 * KB, 7); write(L"б\\маленький.zip", 500 * KB, 7);
+    { string t = blob(3 * MB, 7); t[700000] = 9; write(L"б\\разница в середине.zip", t); string s = blob(3 * MB, 7); s.pop_back(); write(L"б\\короче на байт.zip", s); }  // края и место на диске те же, внутри другое
+    CHECK(scan(rootUtf)); CHECK(os::copies_progress() < 0); CHECK(compared()); ok(copiesCount == 1 && copies[0].count == 2 && copies[0].size == 3ull * MB, "групп %d", copiesCount); for (int i = 0; copiesCount && i < copies[0].count; i++) { const string n = name_of(copyNodes[copies[0].first + i]); ok(n == "копия 1.zip" || n == "совсем другое имя.zip", "в копиях %s", n.c_str()); }
 
-    group("Копии: последняя всегда остаётся"); const int one = by_name("копия 1.bin"), two = by_name("совсем другое имя.dat");
-    write(L"б\\совсем другое имя.dat", 3 * MB, 5); ok(recycle(one) == CHANGED && exists(L"а\\копия 1.bin"), "близнец изменился, пока на него не смотрели: оставляем"); ok(recycle(two) == CHANGED && exists(L"б\\совсем другое имя.dat"), "и сам изменённый файл тоже не трогаем");
-    write(L"б\\совсем другое имя.dat", 3 * MB, 7); CHECK(scan(rootUtf)); CHECK(compared()); erase(L"б\\совсем другое имя.dat"); ok(recycle(by_name("копия 1.bin")) == CHANGED && exists(L"а\\копия 1.bin"), "близнеца удалили мимо программы: оставляем");
-    write(L"б\\совсем другое имя.dat", 3 * MB, 7); CHECK(scan(rootUtf)); CHECK(compared()); ok(recycle(by_name("копия 1.bin")) == REMOVED && !exists(L"а\\копия 1.bin") && exists(L"б\\совсем другое имя.dat"), "пока близнец цел, лишнюю убираем");
+    group("Копии: последняя всегда остаётся"); const int one = by_name("копия 1.zip"), two = by_name("совсем другое имя.zip");
+    write(L"б\\совсем другое имя.zip", 3 * MB, 5); ok(recycle(one) == CHANGED && exists(L"а\\копия 1.zip"), "близнец изменился, пока на него не смотрели: оставляем"); ok(recycle(two) == CHANGED && exists(L"б\\совсем другое имя.zip"), "и сам изменённый файл тоже не трогаем");
+    write(L"б\\совсем другое имя.zip", 3 * MB, 7); CHECK(scan(rootUtf)); CHECK(compared()); erase(L"б\\совсем другое имя.zip"); ok(recycle(by_name("копия 1.zip")) == CHANGED && exists(L"а\\копия 1.zip"), "близнеца удалили мимо программы: оставляем");
+    write(L"б\\совсем другое имя.zip", 3 * MB, 7); CHECK(scan(rootUtf)); CHECK(compared()); ok(recycle(by_name("копия 1.zip")) == REMOVED && !exists(L"а\\копия 1.zip") && exists(L"б\\совсем другое имя.zip"), "пока близнец цел, лишнюю убираем");
     {  // человек сам сложил в стопку обе: это его решение
-        write(L"а\\копия 1.bin", 3 * MB, 7); write(L"б\\совсем другое имя.dat", 3 * MB, 7); CHECK(scan(rootUtf)); CHECK(compared()); const int a = by_name("копия 1.bin"), b = by_name("совсем другое имя.dat"); { os::Guard g; nodes[a].mark = nodes[b].mark = PILED; }
-        const vector<Fate> f = recycle({a, b}); const int left = exists(L"а\\копия 1.bin") + exists(L"б\\совсем другое имя.dat"); ok(!left && f[0] == REMOVED && f[1] == REMOVED, "обе копии из стопки: осталось %d", left);
+        write(L"а\\копия 1.zip", 3 * MB, 7); write(L"б\\совсем другое имя.zip", 3 * MB, 7); CHECK(scan(rootUtf)); CHECK(compared()); const int a = by_name("копия 1.zip"), b = by_name("совсем другое имя.zip"); { os::Guard g; nodes[a].mark = nodes[b].mark = PILED; }
+        const vector<Fate> f = recycle({a, b}); const int left = exists(L"а\\копия 1.zip") + exists(L"б\\совсем другое имя.zip"); ok(!left && f[0] == REMOVED && f[1] == REMOVED, "обе копии из стопки: осталось %d", left);
     }
-    write(L"а\\копия 1.bin", 3 * MB, 7); write(L"б\\совсем другое имя.dat", 3 * MB, 7); CHECK(scan(rootUtf)); CHECK(compared()); { const int a = by_name("копия 1.bin"); { os::Guard g; nodes[a].mark = PILED; } write(L"б\\совсем другое имя.dat", 3 * MB, 5); ok(recycle(a) == CHANGED && exists(L"а\\копия 1.bin"), "из стопки: близнец изменился, оставляем"); }
+    write(L"а\\копия 1.zip", 3 * MB, 7); write(L"б\\совсем другое имя.zip", 3 * MB, 7); CHECK(scan(rootUtf)); CHECK(compared()); { const int a = by_name("копия 1.zip"); { os::Guard g; nodes[a].mark = PILED; } write(L"б\\совсем другое имя.zip", 3 * MB, 5); ok(recycle(a) == CHANGED && exists(L"а\\копия 1.zip"), "из стопки: близнец изменился, оставляем"); }
 
+    fresh("Копии: программы, игры и проекты в стороне"); for (const wchar_t* d : {L"Прога", L"Прога\\внутри", L"Личное", L"Сайт", L"Сайт\\картинки"}) make(d);
+    write(L"Прога\\библиотека.dll", 2 * MB, 3); write(L"Прога\\внутри\\кино.mp4", 3 * MB, 7); write(L"Сайт\\index.html", 900, 1); write(L"Сайт\\картинки\\кино.mp4", 3 * MB, 7); write(L"Личное\\кино.mp4", 3 * MB, 7);
+    CHECK(scan(rootUtf)); CHECK(compared()); ok(!copiesCount, "личная копия одна, остальные внутри программы и сайта: групп %d", copiesCount);
+    make(L"Загрузки"); write(L"Загрузки\\кино (1).mp4", 3 * MB, 7); write(L"Загрузки\\библиотека.dll", 2 * MB, 3); CHECK(scan(rootUtf)); CHECK(compared()); ok(copiesCount == 1 && copies[0].count == 2, "в группе только две личные, групп %d", copiesCount); for (int i = 0; copiesCount && i < copies[0].count; i++) { const string at = path_text(copyNodes[copies[0].first + i]); ok(at.find("Прога") == string::npos && at.find("Сайт") == string::npos, "чужой файл в копиях: %s", at.c_str()); }
+    write(L"Прога\\внутри\\ещё раз.mp4", 3 * MB, 7); CHECK(scan(under("Прога\\внутри"))); CHECK(compared()); ok(!copiesCount, "проверяли одну папку, а программа лежит выше: групп %d", copiesCount); CHECK(scan(under("Личное"))); CHECK(compared()); CHECK(!copiesCount);
     fresh("Копии: случайные наборы"); make(L"а"); make(L"б");
     for (int i = 0; i < 20; i++) {
         clear_folder(full(L"а")); clear_folder(full(L"б")); dice.seed(9500u + (unsigned)i); std::map<int, int> kind; const int n = between(2, 9), size = MB + pick(3) * 777777 + 11;
-        for (int k = 0; k < n; k++) { const int v = pick(4); kind[v]++; string s((size_t)size, 'a'); if (v) s[(size_t)(v == 1 ? 0 : v == 2 ? size / 3 : size - 1)] = 'z'; write((k % 2 ? L"а\\" : L"б\\") + std::to_wstring(k) + L".dat", s); }
+        for (int k = 0; k < n; k++) { const int v = pick(4); kind[v]++; string s((size_t)size, 'a'); if (v) s[(size_t)(v == 1 ? 0 : v == 2 ? size / 3 : size - 1)] = 'z'; write((k % 2 ? L"а\\" : L"б\\") + std::to_wstring(k) + L".zip", s); }
         int want = 0, files = 0, got = 0; for (auto& [v, c] : kind) if (c > 1) { want++; files += c; } CHECK(scan(rootUtf) && compared()); for (int k = 0; k < copiesCount; k++) got += copies[k].count; ok(copiesCount == want && got == files, "набор %d: групп %d и файлов %d, а надо %d и %d", i, copiesCount, got, want, files);
     }
 }

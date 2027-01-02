@@ -151,8 +151,19 @@ static void advice_page(Rect a) {
 // ---------- Копии ----------
 static int alive(const Copies& c) { int k = 0; for (int i = 0; i < c.count; i++) k += !gone(copyNodes[c.first + i]); return k; }
 static u64 copies_total() { u64 s = 0; if (os::copies_progress() >= 1) for (int i = 0; i < copiesCount; i++) s += copies[i].size * (u64)max(0, alive(copies[i]) - 1); return s; }
-static int keeper(const Copies& c) {  // какую копию оставить: ту, что нельзя трогать, иначе самую старую
-    int stay = -1; bool locked = false; for (int i = 0; i < c.count; i++) { const int n = copyNodes[c.first + i]; if (gone(n)) continue; const bool no = blocked(n) != nullptr; if (stay < 0 || (no && !locked) || (no == locked && nodes[n].day < nodes[stay].day)) { stay = n; locked = no; } }
+// Какую копию оставить: ту, что нельзя трогать, потом ту, что уже разложена по местам, потом без «(1)» в имени, потом самую старую. Если всё равно, решает путь: две одинаковые папки не должны перемешаться.
+static int worth(int n) {
+    Path p; if (!path_of(n, p)) return 8;
+    static const char* const DUMP[] = {"\\downloads\\", "\\загрузки\\", "\\завантаження\\", "\\temp\\", "\\tmp\\", "\\telegram desktop\\"}; static const char* const TWICE[] = {"копия", "копія", " copy", "copy of "};
+    bool dump = false; for (const char* d : DUMP) dump |= has_letters(p.s, d);
+    const char* s = name_of(n); bool twice = false; for (const char* w : TWICE) twice |= has_letters(s, w);
+    for (; *s; s++) if (*s == '(') { const char* q = s + 1; while (*q >= '0' && *q <= '9') q++; twice |= q > s + 1 && q < s + 4 && *q == ')'; }
+    return (blocked(n) ? 8 : 0) + (dump ? 0 : 4) + (twice ? 0 : 2);
+}
+static bool path_before(int a, int b) { Path p, q; path_of(a, p); path_of(b, q); int i = 0; while (p.s[i] && p.s[i] == q.s[i]) i++; return (u8)p.s[i] < (u8)q.s[i]; }
+static int keeper(const Copies& c) {
+    int stay = -1, best = -1;
+    for (int i = 0; i < c.count; i++) { const int n = copyNodes[c.first + i]; if (gone(n)) continue; const int w = worth(n); if (w > best || (w == best && (nodes[n].day < nodes[stay].day || (nodes[n].day == nodes[stay].day && path_before(n, stay))))) { stay = n; best = w; } }
     return stay;
 }
 static void keep_one(const Copies& c) { const int stay = keeper(c); if (nodes[stay].mark == PILED) drop_pile(stay); for (int i = 0; i < c.count; i++) if (copyNodes[c.first + i] != stay) add_pile(copyNodes[c.first + i]); }
@@ -161,12 +172,12 @@ static void copies_page(Rect a) {
     if (not_ready(a, T("Копии"))) return;
     const float done = os::copies_progress(); const u64 extra = copies_total(); const Rect body = {a.x, a.y + 40, a.w, a.h - 40};
     if (done < 1) put(T("Копии"), a.x + 18, a.y + 30, 22, 700, WHITE, LEFT, a.w - 30);
-    if (done < 0) { if (invite(body, T("Найду одинаковые файлы"), T("Сравню содержимое целиком, от 1 МБ. Имена могут быть разными, одна копия всегда останется."), T("Найти копии"))) os::find_copies(); return; }
+    if (done < 0) { if (invite(body, T("Найду одинаковые файлы"), T("Сравню содержимое целиком, от 1 МБ. Ищу только среди личных файлов: в программы, игры и проекты не лезу."), T("Найти копии"))) os::find_copies(); return; }
     if (done < 1) {
         const float box = min(420.f, a.w - 36); if (invite(body, Label(T("Сравниваю")).add(", ").add((i64)(done * 100)).add("%").s, T("Читаю файлы одного размера. Можно пока смотреть карту."), T("Отмена"), 0)) os::stop_copies();
         meter({a.x + (a.w - box) / 2, body.y + body.h * .42f + 114, box, 8}, glide(key("compare"), box * done, 6) / box, SUN); wait_for(.2f); return;
     }
-    const float y = heading(a, T("Копии"), T("Сравнил содержимое целиком, а не имена. Одна копия всегда остаётся.")); float at = y;
+    const float y = heading(a, T("Копии"), T("Только личные файлы: внутри программ, игр и проектов каждый нужен на своём месте. Одна копия всегда остаётся.")); float at = y;
     if (extra) {
         u64 left = 0; for (int i = 0; i < copiesCount; i++) left += copies[i].size * (u64)max(0, staying(copies[i]) - 1);
         const Rect r = {a.x + 10, at, a.w - 28, 64}; gfx::rect(r, 13, CARD); const Label size = human(extra); put(size.s, r.x + 18, r.y + 31, 25, 700, GOOD); const float sw = gfx::width(size.s, 25, 700); const char* all = T(left ? "Оставить по одной" : "Лишние уже в стопке"); const float bw = min(button_width(all), r.w - 120);

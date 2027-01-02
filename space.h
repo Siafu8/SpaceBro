@@ -30,6 +30,7 @@ struct Node {
 // Состав папки. Суммы всегда готовы, поэтому карту можно листать, пока диск ещё читается.
 struct Mix { u64 size, type[TYPES], age[AGES]; int files, best, node; };  // best это самый тяжёлый файл внутри
 extern Node* nodes; extern Mix *whole, *part;    // part то же самое, но только для файлов, прошедших фильтр
+extern u8* verdict;                              // личная папка или чужая, по номеру состава: см. own_place
 extern u8* fold;                                 // что человек раскрыл: см. Fold
 extern int count, dirCount;
 enum Fold : u8 { BY_HAND_OPEN = 1, BY_HAND_SHUT = 2, IN_LIST = 4 };
@@ -90,6 +91,9 @@ extern int adviceNodes[24000];
 void find_advice();
 const char* protection(const char* path);        // почему это нельзя удалить. nullptr: можно
 inline bool protected_path(const char* path) { return protection(path) != nullptr; }
+void judge_afresh();                             // забыть, что решили о папках: дерево могло поменяться
+bool own_place(int dir);                         // личная папка, а не часть программы, игры или проекта
+bool personal(int n);                            // личный файл. В копиях бывают только такие
 const char* about(int n);                        // «что это такое» простыми словами или nullptr
 
 // ---------- Копии и рост ----------
@@ -166,6 +170,7 @@ void open_settings(const char* page);            // «Параметры» Windo
 const u32* preview(int n, int& w, int& h, u32& version);  // картинка файла, как в Проводнике. nullptr, пока не готова
 u64 length_of(int n);                            // сам файл, без сжатия и округления
 bool pick_folder(Label& out);
+void peek(const char* folder, void (*see)(void* to, const char* name, bool dir), void* to);  // имена в папке, которой нет в дереве
 void save_table(int root, const char* name, const Filter& f);  // спросить, куда, и записать список файлов
 int table_state();                               // 1 пишем, 2 записали, 3 не вышло. Об итоге говорит один раз
 void stop_table();

@@ -1,4 +1,4 @@
-// Одинаковые файлы. Сначала сверяем точную длину, потом начало, середину и конец, и только у подозрительных читаем всё целиком.
+// Одинаковые личные файлы: в программы, игры и проекты не заглядываем, см. personal. Сначала сверяем точную длину, потом начало, середину и конец, и только у подозрительных читаем всё целиком.
 #include "space.win.h"
 #include <bcrypt.h>
 
@@ -94,7 +94,7 @@ static DWORD WINAPI compare_all(void*) {
     items = nullptr; itemCount = 0; InterlockedExchange64(&done, 0); InterlockedExchange64(&all, 1); u64 cap = 0;
     if (load_sha()) { AcquireSRWLockShared(&tree); int n = 0; for (int i = 0; i < count; i++) n += nodes[i].kin < 0 && nodes[i].size >= 1 << 20 && nodes[i].mark != GONE; ReleaseSRWLockShared(&tree); cap = (u64)n + 1000; items = (Item*)VirtualAlloc(nullptr, sizeof(Item) * cap, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); }
     if (items) {
-        AcquireSRWLockShared(&tree); bool slow = false; for (int i = 0; i < count && (u64)itemCount < cap; i++) if (nodes[i].kin < 0 && nodes[i].size >= 1 << 20 && nodes[i].mark != GONE && !(nodes[i].flag & CLOUD)) items[itemCount++] = {i, nodes[i].size, 0, 0, {}, false};
+        AcquireSRWLockShared(&tree); bool slow = false; judge_afresh(); for (int i = 0; i < count && (u64)itemCount < cap; i++) if (nodes[i].kin < 0 && nodes[i].size >= 1 << 20 && nodes[i].mark != GONE && !(nodes[i].flag & CLOUD) && personal(i)) items[itemCount++] = {i, nodes[i].size, 0, 0, {}, false};
         if (name_of(0)[0]) slow = rotating((wchar_t)name_of(0)[0]); else for (int c = nodes[0].child; c >= 0; c = nodes[c].next) slow |= rotating((wchar_t)name_of(c)[0]);
         ReleaseSRWLockShared(&tree); threads_ = slow ? 1 : 4;
         const auto plan = [](u64 each, bool whole_) { u64 rest = 0; for (int i = 0; i < itemCount; i++) rest += each + (whole_ ? max(items[i].length, items[i].size) : 0); InterlockedExchange64(&all, (LONG64)max((u64)1, (u64)done + rest)); };

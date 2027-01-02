@@ -54,6 +54,73 @@ const char* protection(const char* full) {
     return nullptr;
 }
 
+static bool ends(const char* s, const char* with) { const int a = len(s), b = len(with); if (a < b) return false; for (int i = 0; i < b; i++) if (s[a - b + i] != with[i]) return false; return true; }
+static bool holds(const char* low, const char* part) { for (; *low; low++) { int i = 0; while (part[i] && low[i] == part[i]) i++; if (!part[i]) return true; } return false; }
+
+// ---------- Личное или чужое ----------
+// Одинаковые файлы внутри программы, игры или проекта лежат не зря: убери «лишний», и она сломается. Поэтому копии и забытое ищу только среди личных файлов. Сомневаюсь, значит не предлагаю.
+enum : u8 { UNSEEN, MINE, THEIRS };
+static bool listed(const char* s, const char* list) { while (*list) { int i = 0; while (s[i] && s[i] == list[i]) i++; if (!s[i] && (!list[i] || list[i] == '|')) return true; while (*list && *list != '|') list++; if (*list) list++; } return false; }
+static const char* ending(const char* low) { const char* dot = nullptr; for (const char* p = low; *p; p++) if (*p == '.') dot = p; return dot && dot != low ? dot + 1 : ""; }
+// Сюда складывают всё подряд, поэтому по содержимому этих папок ничего не решаю.
+static const char SHELF[] = "downloads|desktop|documents|pictures|videos|music|temp|tmp|telegram desktop|onedrive|dropbox|google drive|загрузки|завантаження|рабочий стол|робочий стіл|документы|документи|изображения|зображення|видео|відео|музыка|музика|фото";
+static const char THEIR_FOLDER[] = "appdata|application data|programdata|program files|program files (x86)|windows|windows.old|msocache|perflogs|node_modules|site-packages|dist-packages|vendor|venv|dist|bin|obj|lib|libs|include|src|assets|resources|plugins|packages|dependencies|runtime|runtimes|locales|cache|caches|steam|steamapps|steamlibrary|xboxgames|epic games|gog games|riot games|battle.net|ea games|origin games|ubisoft game launcher|rockstar games|electronic arts|my games|games|игры|ігри|adobe|autodesk|corel|arduino|matlab|overwolf|powershell|windowspowershell";
+static const char THEIR_CHILD[] = ".git|.svn|.hg|.idea|.vs|.vscode|.obsidian|.venv|venv|node_modules|__pycache__|site-packages|projectsettings|steamapps";
+static const char THEIR_FILE[] = "package.json|project.godot|cargo.toml|go.mod|pyproject.toml|requirements.txt|pipfile|cmakelists.txt|makefile|dockerfile|platformio.ini|pom.xml|composer.json|gemfile|index.html|manifest.json|autorun.inf|steam_appid.txt|draft_content.json|draft_info.json|.gitignore|.gitattributes";
+static const char THEIR_ENDING[] = "dll|ocx|sys|pyd|so|dylib|node|jar|asar|pak|pck|vpk|bsa|ba2|ucas|utoc|rpf|forge|assets|bundle|unity3d|wad|class|pdb|drv|cpl|py|pyw|js|mjs|cjs|jsx|tsx|vue|svelte|css|scss|less|php|rb|go|rs|c|cc|cpp|cxx|h|hpp|cs|vb|java|kt|swift|lua|gd|sh|ps1|bat|cmd|sql|dart|asm|ino|ipynb|gradle|cmake|sln|csproj|vcxproj|uproject|unity|xcodeproj|code-workspace|prproj|aep|aet|mogrt|veg|drp|kdenlive|mlt|flp|als|rpp|cpr|ptx|camproj|tscproj|wfp|blend|max|c4d|ma|mb|hip|ztl|spp|indd|idml|xd|tex|sldasm|iam|vbox|vmx|vmcx";
+static const char STUFF[] = "ini|cfg|conf|config|json|xml|dat|data|bin|db|manifest|toml|yaml|yml|html|htm|chm|lng|lang|log|res";
+static bool their_name(const char* low) { return low[0] == '.' || low[0] == '$' || (low[0] == '_' && low[1] == '_') || ends(low, "_data") || listed(low, THEIR_FOLDER); }
+struct Clues {  // что видно внутри папки
+    bool sure = false, exe = false, stuff = false;
+    void see(const char* name, bool dir) {
+        char low[1100]; lower(name, low, sizeof low);
+        if (dir) { sure |= listed(low, THEIR_CHILD) || ends(low, "_data"); stuff = true; return; }
+        if (same(low, "desktop.ini") || same(low, "thumbs.db")) return;
+        const char* e = ending(low); sure |= listed(low, THEIR_FILE) || (*e && listed(e, THEIR_ENDING)) || (same(e, "exe") && holds(low, "unins"));
+        exe |= same(e, "exe") && !holds(low, "setup") && !holds(low, "install") && !holds(low, "установ") && !holds(low, "встанов"); stuff |= *e && listed(e, STUFF);
+    }
+    bool theirs() const { return sure || (exe && stuff); }
+};
+static void see_clue(void* to, const char* name, bool dir) { ((Clues*)to)->see(name, dir); }
+// low это путь или его начало строчными буквами: «d:», «c:\\users\\вася», «d:\\загрузки»
+static bool shelf(const char* low) {
+    int parts = 0; const char* last = low; for (const char* p = low; *p; p++) if (*p == '\\' && p[1]) { parts++; last = p + 1; }
+    return !parts || listed(last, SHELF) || (low[0] && low[1] == ':' && parts < 3 && holds(low + 2, "\\users") && low[2] == '\\' && low[3] == 'u' && (!low[8] || low[8] == '\\'));
+}
+static bool above_is_theirs(const char* root) {  // проверяют одну папку, а она сама может лежать внутри игры
+    char low[6100]; lower(root, low, sizeof low); const int n = len(low);
+    for (int i = 3; i <= n; i++) {
+        if (low[i] && low[i] != '\\') continue;
+        const char was = low[i]; low[i] = 0; const char* name = low; for (const char* p = low; *p; p++) if (*p == '\\') name = p + 1;
+        if (*name && their_name(name)) return true;
+        if (was && !shelf(low)) { Clues c; Path part; for (int k = 0; k < i; k++) part.add(root[k]); os::peek(part.s, see_clue, &c); if (c.theirs()) return true; }
+        low[i] = was; if (!was) break;
+    }
+    return false;
+}
+static bool theirs(int n) {
+    static thread_local Path p; static thread_local char low[6100]; if (!path_of(n, p)) return true;
+    lower(p.s, low, sizeof low); char name[1100]; lower(name_of(n), name, sizeof name); const bool root = !n || (!nodes[n].parent && !name_of(0)[0]);
+    if (root ? above_is_theirs(p.s) : their_name(name)) return true;
+    if (shelf(low)) return false;
+    Clues c; for (int k = nodes[n].child; k >= 0 && !c.sure; k = nodes[k].next) if (nodes[k].mark != GONE) c.see(name_of(k), nodes[k].kin >= 0);
+    return c.theirs();
+}
+void judge_afresh() { for (int i = 0; i < dirCount; i++) verdict[i] = UNSEEN; }
+bool own_place(int dir) {  // чужая папка делает чужим всё, что внутри
+    u8 v = MINE; int at = dir;
+    for (; at >= 0; at = nodes[at].parent) { if (const u8 known = verdict[nodes[at].kin]) { v = known; break; } if (!at && !name_of(0)[0]) break; if (theirs(at)) { v = THEIRS; break; } }
+    for (int i = dir; i >= 0; i = nodes[i].parent) { if (i == at && verdict[nodes[i].kin]) break; verdict[nodes[i].kin] = v; if (i == at) break; }
+    return v == MINE;
+}
+bool personal(int n) {
+    const Node& me = nodes[n]; if (me.kin >= 0 || me.parent < 0) return false;
+    char low[1100]; lower(name_of(n), low, sizeof low); const char* e = ending(low);
+    const bool kind = me.type == VIDEO || me.type == AUDIO || me.type == IMAGE || me.type == DOC || me.type == ARCHIVE || me.type == MODEL ? !listed(e, "bik|bk2|usm|bank|bnk|wem|fsb|xwm|jar|war|aar|crate|nupkg|whl|egg|gem|vsix|unitypackage|dds|vtf|txd|ytd|ktx|ktx2|cur|ani|vhdx|avhdx|vhd|vmdk|vdi|qcow2|dff|col|ifp|ydr|ydd|yft|mdl|rbxm|rbxl|chm|hlp|ost|pst")
+        : me.type == APP && listed(e, "exe|msi|msix|msixbundle|appx|appxbundle|apk|aab|ipa|deb|rpm|appimage");
+    return kind && own_place(me.parent);
+}
+
 // ---------- «Что это такое» ----------
 const char* about(int n) {
     static const struct { const char* name; const char* text; } KNOWN[] = {
@@ -91,8 +158,6 @@ static void keep(int rule, int n) {  // внутри совета самые б�
     for (int i = k - 1; i > lo; i--) list[i] = list[i - 1];
     list[lo] = n;
 }
-static bool ends(const char* s, const char* with) { const int a = len(s), b = len(with); if (a < b) return false; for (int i = 0; i < b; i++) if (s[a - b + i] != with[i]) return false; return true; }
-static bool holds(const char* low, const char* part) { for (; *low; low++) { int i = 0; while (part[i] && low[i] == part[i]) i++; if (!part[i]) return true; } return false; }
 static bool child_named(int dir, const char* name) { for (int c = nodes[dir].child; c >= 0; c = nodes[c].next) if (same(name_of(c), name)) return true; return false; }
 // Какая это папка: номер правила, -1 обычная, -2 внутрь не заходить.
 static int match_folder(int n, const char* low, const char* name) {
@@ -101,7 +166,10 @@ static int match_folder(int n, const char* low, const char* name) {
     static const char* const GPU[] = {"dxcache", "glcache", "d3dscache", "shadercache", "vkcache"}; for (const char* c : GPU) if (same(name, c)) return SHADERS;
     if (same(name, "crashdumps") || (same(name, "minidump") && !holds(low, "\\windows\\"))) return DUMPS;
     if (same(name, "npm-cache") || same(name, "_cacache") || ends(low, "\\.gradle\\caches") || ends(low, "\\.nuget\\packages") || ends(low, "\\pip\\cache")) return DEVCACHE;
-    if (same(name, "node_modules")) return !holds(low, "\\appdata\\") && !holds(low, "\\program files") && child_named(nodes[n].parent, "package.json") && os::today() - nodes[n].day > 60 ? MODULES : -2;
+    if (same(name, "node_modules")) {  // только у своего проекта: у расширений редактора и программ такие папки рабочие
+        const int project = nodes[n].parent; if (holds(low, "\\appdata\\") || holds(low, "\\program files") || holds(low, "\\.") || project < 0 || !child_named(project, "package.json")) return -2;
+        return os::today() - nodes[n].day > 60 && (!project || own_place(nodes[project].parent)) ? MODULES : -2;
+    }
     return -1;
 }
 static void try_keep(int rule, int n) { Path p; if (path_of(n, p) && !protected_path(p.s)) keep(rule, n); }
@@ -110,6 +178,7 @@ static int walk(int root, int at) { if (nodes[at].child >= 0) return nodes[at].c
 static int skip(int root, int at) { while (at != root && nodes[at].next < 0) at = nodes[at].parent; return at == root ? -1 : nodes[at].next; }
 void find_advice() {
     for (int& c : foundCount) c = 0;
+    judge_afresh();
     Path path; char low[6100]; const int today = os::today();
     for (int n = count ? 0 : -1, loads = -1; n >= 0;) {
         const Node& me = nodes[n];
@@ -119,8 +188,8 @@ void find_advice() {
             if (setup || dump || big) {
                 char name[1100]; lower(name_of(n), name, sizeof name);
                 if (dump && ends(name, ".dmp")) try_keep(DUMPS, n);
-                else if (setup && (ends(name, ".exe") || ends(name, ".msi") || ends(name, ".iso") || ends(name, ".zip") || ends(name, ".rar") || ends(name, ".7z"))) try_keep(SETUPS, n);
-                else if (big) try_keep(OLD_BIG, n);
+                else if (setup && (ends(name, ".exe") || ends(name, ".msi") || ends(name, ".iso") || ends(name, ".zip") || ends(name, ".rar") || ends(name, ".7z"))) { if (own_place(me.parent)) try_keep(SETUPS, n); }
+                else if (big && own_place(me.parent)) try_keep(OLD_BIG, n);
             }
             n = walk(0, n); continue;
         }

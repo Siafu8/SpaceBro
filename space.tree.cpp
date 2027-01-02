@@ -1,7 +1,7 @@
 // Дерево папок: размеры, состав, фильтр. Никакого рисования и ничего от Windows.
 #include "space.h"
 
-Node* nodes; Mix *whole, *part; u8* fold; int count, dirCount;
+Node* nodes; Mix *whole, *part; u8 *fold, *verdict; int count, dirCount;
 static char* names; static int namesUsed;
 static u32* passedBits; bool filtered;
 
@@ -69,7 +69,7 @@ bool same(const char* a, const char* b) { while (*a && *a == *b) a++, b++; retur
 
 // ---------- Память ----------
 // Берём у системы кусками по 8 МБ: на маленькой папке программа не должна весить как на целом диске.
-struct Room { char* at; u64 ready, most; }; static Room rooms[6];
+struct Room { char* at; u64 ready, most; }; static Room rooms[7];
 template <class T> static bool reach(T*& block, int slot, i64 need, i64 most) {
     Room& r = rooms[slot]; const u64 bytes = (u64)need * sizeof(T); if (bytes <= r.ready) return true;
     if (!r.at) { r.most = (u64)most * sizeof(T); r.at = (char*)os::reserve(r.most); if (!r.at) return false; block = (T*)r.at; }
@@ -82,11 +82,11 @@ int add_node(int parent, const char* name, u64 size, bool dir, int day, Type typ
     const int n = len(name) + 1;
     if (parent < 0) { count = dirCount = namesUsed = 0; filtered = false; }
     if (count >= MAX_NODES || namesUsed > NAMES - n || !reach(nodes, 0, (i64)count + 1, MAX_NODES) || !reach(names, 1, (i64)namesUsed + n, NAMES)) return -1;
-    if (dir && (dirCount >= MAX_DIRS || !reach(whole, 2, (i64)dirCount + 1, MAX_DIRS) || !reach(fold, 3, (i64)dirCount + 1, MAX_DIRS))) return -1;
+    if (dir && (dirCount >= MAX_DIRS || !reach(whole, 2, (i64)dirCount + 1, MAX_DIRS) || !reach(fold, 3, (i64)dirCount + 1, MAX_DIRS) || !reach(verdict, 6, (i64)dirCount + 1, MAX_DIRS))) return -1;
     const int id = count; Node& me = nodes[id]; me = {}; me.name = namesUsed; me.parent = parent; me.child = me.next = me.kin = -1; me.type = dir ? DIR : type < TYPES ? type : type_of(name, size);
     me.size = dir ? 0 : size; me.day = (u16)clamp(day, 0, 65535); me.files = dir ? 0 : 1;
     for (int i = 0; i < n; i++) names[namesUsed++] = name[i];
-    if (dir) { me.kin = dirCount; whole[dirCount] = {}; whole[dirCount].best = -1; whole[dirCount].node = id; fold[dirCount++] = 0; }
+    if (dir) { me.kin = dirCount; whole[dirCount] = {}; whole[dirCount].best = -1; whole[dirCount].node = id; verdict[dirCount] = 0; fold[dirCount++] = 0; }
     // Окно читает дерево, пока оно растёт, поэтому узел становится виден только готовым.
     if (parent >= 0) { me.next = nodes[parent].child; __atomic_store_n(&nodes[parent].child, id, __ATOMIC_RELEASE); }
     __atomic_store_n(&count, id + 1, __ATOMIC_RELEASE); return id;

@@ -6,10 +6,11 @@
 # bash test/run.sh speed C:\\Windows   скорость обхода, только читает
 # Пишут и удаляют проверки лишь внутри C:\Temp\siafu-space-test-<номер>, за этим следит test/base.h.
 cd "$(dirname "$0")/.."
-export PATH="${MINGW:-/c/Program Files/JetBrains/CLion 2024.3.5/bin/mingw/bin}:$PATH"
+[ -n "$MINGW" ] && export PATH="$MINGW:$PATH"
+for d in "$HOME/w64devkit/bin" /c/w64devkit/bin /c/mingw64/bin /c/msys64/mingw64/bin; do command -v g++ > /dev/null || { [ -x "$d/g++.exe" ] && export PATH="$PATH:$d"; }; done
 what="${1:-all}"; O=.build/test; mkdir -p $O; T="C:/Temp/siafu-space-test-$$"; LIBS="-lole32 -lshell32 -luuid -ladvapi32 -lgdi32 -lshlwapi"
 STRICT="-g1 -D_GLIBCXX_ASSERTIONS -fsanitize=undefined -fsanitize-undefined-trap-on-error"  # выход за край массива и переполнение роняют проверку
-newest="$(ls -t *.h test/*.h test/run.sh | head -1)"
+newest="$(ls -t *.h space.cpp test/*.h test/run.sh | head -1)"  # space.cpp входит в ui.test.cpp целиком
 need() { [ ! -f "$2" ] || [ "$1" -nt "$2" ] || [ "$newest" -nt "$2" ]; }
 compile() { need "$1" "$2" || return 0; local src=$1 out=$2; shift 2; g++ -std=c++20 -O2 -municode -Wall -Wextra -Wno-unused-function -Wno-misleading-indentation "$@" -c "$src" -o "$out" || { rm -f "$out"; return 1; }; }
 PARTS="tree advice map list words demo win copies remove table"; jobs=()

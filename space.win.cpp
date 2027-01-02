@@ -450,6 +450,15 @@ void open_settings(const char* page) { wchar_t w[200] = L"ms-settings:"; if (!de
 u64 bin_size(const char* root) { wchar_t w[10]; SHQUERYRBINFO i = {}; i.cbSize = sizeof i; return !demo && (!root || to_wide(root, w, 10)) && SUCCEEDED(SHQueryRecycleBinW(root ? w : nullptr, &i)) ? (u64)i.i64Size : 0; }
 static DWORD WINAPI emptier(void* what) { CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); wchar_t root[] = {(wchar_t)(u64)what, L':', L'\\', 0}; SHEmptyRecycleBinW(window, root[0] ? root : nullptr, 0); CoUninitialize(); InterlockedIncrement(&changeCount); wake(); return 0; }
 bool empty_bin(const char* root) { static HANDLE h; return !demo && (!h || WaitForSingleObject(h, 0) == WAIT_OBJECT_0) && start_thread(h, emptier, (void*)(u64)(root ? (u8)root[0] : 0)); }  // спросит сама Windows
+void peek(const char* folder, void (*see)(void* to, const char* name, bool dir), void* to) {
+    static thread_local wchar_t w[WIDE]; if (demo) return;
+    lstrcpyW(w, L"\\\\?\\"); int n = to_wide(folder, w + 4, WIDE - 8); if (!n) return;
+    n += 4; if (w[n - 1] != L'\\') w[n++] = L'\\'; w[n++] = L'*'; w[n] = 0;
+    WIN32_FIND_DATAW f; const HANDLE h = FindFirstFileExW(w, FindExInfoBasic, &f, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); if (h == INVALID_HANDLE_VALUE) return;
+    char name[1100]; int left = 20000;
+    do if (lstrcmpW(f.cFileName, L".") && lstrcmpW(f.cFileName, L"..") && to_utf8(f.cFileName, lstrlenW(f.cFileName), name, sizeof name) > 0) see(to, name, f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY); while (--left && FindNextFileW(h, &f));
+    FindClose(h);
+}
 bool pick_folder(Label& out) {
     IFileOpenDialog* d = nullptr; if (demo || FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&d)))) return false;
     DWORD flags = 0; d->GetOptions(&flags); d->SetOptions(flags | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM); bool ok = false; IShellItem* item = nullptr;
