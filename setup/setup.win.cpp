@@ -96,9 +96,9 @@ void work::look(Found& out, const char* only) {  // only: нужна именн�
     out = Found(); const W want(only ? only : ""); for (const bool all : {false, true}) {
         W folder, version, how; if (!read(all, record(), L"InstallLocation", folder) || !read(all, record(), L"DisplayVersion", version) || !there(folder + L"\\setup.list") || (only && !same(folder, want))) continue;
         out.there = true; out.all = all; out.folder = utf(folder); out.version = Str<40>(utf(version).s); const W exe = (folder + L"\\") + PRODUCT.exe;
-        out.desktop = same(leads_to(desk(all)), exe); out.start = same(leads_to(menu_(all)), exe); out.menu = read(all, W(MENUS[0]) + PRODUCT.id, L"", how); out.autostart = read(all, RUN_KEY, run_name(), how); return;
+        out.desktop = same(leads_to(desk(all)), exe); out.start = same(leads_to(menu_(all)), exe); out.menu = read(all, W(MENUS[0]) + PRODUCT.id, L"", how); out.autostart = read(all, RUN_KEY, run_name(), how); out.kinds = read(all, W(L"Software\\RegisteredApplications"), W(PRODUCT.id), how); return;
     }
-    W at_, remover, version; if (!only && old_one(at_, remover, version)) { out.old = true; out.version = Str<40>(utf(version).s); out.folder = utf(at_); const W exe = (at_ + L"\\") + PRODUCT.exe; out.desktop = same(leads_to(desk(false)), exe); out.start = true; out.menu = true; W how; out.autostart = read(false, RUN_KEY, run_name(), how); }
+    W at_, remover, version; if (!only && old_one(at_, remover, version)) { out.old = true; out.version = Str<40>(utf(version).s); out.folder = utf(at_); const W exe = (at_ + L"\\") + PRODUCT.exe; out.desktop = same(leads_to(desk(false)), exe); out.start = out.menu = out.kinds = true; W how; out.autostart = read(false, RUN_KEY, run_name(), how); }
     if (only && there(want + L"\\setup.list")) { out.there = true; out.folder = Path(only); }  // запись в Windows пропала, а файлы есть
 }
 void work::folder_for(bool all, Path& out) { if (probe) { out = utf(W(probe) + (all ? L"\\all\\" : L"\\me\\") + PRODUCT.id); return; } out = utf(((all ? special(FOLDERID_ProgramFiles, L"") : special(FOLDERID_LocalAppData, L"") + L"\\Programs") + L"\\") + PRODUCT.id); }
@@ -217,6 +217,15 @@ static void menus(bool all, bool on, const W& exe) {
         write(all, key, L"", W(PRODUCT.folders.now())); write(all, key, L"Icon", (W(L"\"") + exe.s) + L"\",0"); write(all, key + L"\\command", L"", ((W(L"\"") + exe.s) + L"\" \"") + (i == 2 ? L"%V\"" : L"%1\""));
     }
 }
+static void kinds(bool all, bool on, const W& exe) {  // «Открыть с помощью» и список в «Приложениях по умолчанию». Саму программу по умолчанию не меняю
+    if (!PRODUCT.kinds) return;
+    const W soft(L"Software\\"), file = ((soft + L"Classes\\") + PRODUCT.id) + L".File", app = (soft + L"Classes\\Applications\\") + PRODUCT.exe, own = soft + PRODUCT.id, can = own + L"\\Capabilities", list = soft + L"RegisteredApplications", name(PRODUCT.id);
+    wipe_key(all, file); wipe_key(all, app); wipe_key(all, own); wipe_value(all, list, name); if (!on) return;
+    const W icon = (W(L"\"") + exe.s) + L"\",0", run = (W(L"\"") + exe.s) + L"\" \"%1\""; write(all, file, L"", name); write(all, file + L"\\DefaultIcon", L"", icon); write(all, file + L"\\shell\\open\\command", L"", run);
+    write(all, app, L"FriendlyAppName", name); write(all, app + L"\\shell\\open\\command", L"", run); write(all, can, L"ApplicationName", name); write(all, can, L"ApplicationDescription", W(PRODUCT.about.now())); write(all, can, L"ApplicationIcon", icon);
+    for (const char* p = PRODUCT.kinds; *p;) { Str<24> k("."); while (*p && *p != ' ') k.add(*p++); while (*p == ' ') p++; write(all, app + L"\\SupportedTypes", W(k.s), L""); write(all, can + L"\\FileAssociations", W(k.s), (name + L".File")); }
+    write(all, list, name, can);
+}
 static bool drop_old(const W& remover, const W& folder, const wchar_t* spare) {  // прежняя программа удаления сама убирает свои файлы и ярлыки. Ключи те же, с какими её зовёт свой установщик: --updated значит «данные человека не трогать»
     if (!wait_closed((folder + L"\\") + PRODUCT.exe)) return false;
     W line = ((W(L"\"") + remover.s) + L"\" /S /KEEP_APP_DATA /currentuser --updated _?=") + folder.s; STARTUPINFOW s = {}; s.cb = sizeof s; PROCESS_INFORMATION p; if (!CreateProcessW(remover, line.s, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, spare, &s, &p)) return true;
@@ -230,7 +239,7 @@ static int take_files(const W& folder, float from, float span) {  // тольк�
     names.clear(); RemoveDirectoryW(folder); return stuck;  // папка уйдёт, только если пуста
 }
 static void take_traces(bool all, const W& folder) {  // запись в Windows, меню папок, автозапуск и ярлыки
-    wipe_key(all, record()); menus(all, false, W()); wipe_value(all, RUN_KEY, run_name()); wipe_key(all, W(L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + PRODUCT.exe); drop_shortcut(desk(all), folder); drop_shortcut(menu_(all), folder);
+    wipe_key(all, record()); menus(all, false, W()); kinds(all, false, W()); wipe_value(all, RUN_KEY, run_name()); wipe_key(all, W(L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + PRODUCT.exe); drop_shortcut(desk(all), folder); drop_shortcut(menu_(all), folder);
 }
 static void forget_variable() {  // переменная ведёт в стёртую папку: без неё та программа вернётся к обычному месту
     W v; const W data = own_data(); const int n = data.n(); if (!PRODUCT.points || !read(false, W(L"Environment"), W(PRODUCT.points), v) || v.n() <= n || CompareStringOrdinal(v, n, data, n, TRUE) != CSTR_EQUAL || v.s[n] != L'\\') return;
@@ -270,11 +279,12 @@ static DWORD WINAPI install_all(void*) {
         if (plan.desktop) shortcut(desk(all), exe, folder); else drop_shortcut(desk(all), folder);
         if (plan.start) shortcut(menu_(all), exe, folder); else drop_shortcut(menu_(all), folder);
         if (*PRODUCT.folders.ru) menus(all, plan.menu, exe);
+        kinds(all, plan.kinds, exe);
         if (PRODUCT.autostart) { if (plan.autostart) write(all, RUN_KEY, run_name(), ((W(L"\"") + exe.s) + L"\" ") + PRODUCT.autoArgs); else wipe_value(all, RUN_KEY, run_name()); }
         const W paths = W(L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + PRODUCT.exe; write(all, paths, L"", exe); write(all, paths, L"Path", folder);
         const W r = record(), un = (W(L"\"") + folder.s) + L"\\Uninstall.exe\""; SYSTEMTIME t; GetLocalTime(&t); wchar_t day[16]; wsprintfW(day, L"%04d%02d%02d", t.wYear, t.wMonth, t.wDay);
         bool listed = write(all, r, L"DisplayName", W(PRODUCT.id)) && write(all, r, L"DisplayVersion", W(PRODUCT.version)) && write(all, r, L"InstallLocation", folder) && write(all, r, L"UninstallString", un); write(all, r, L"QuietUninstallString", un + L" /S"); write(all, r, L"DisplayIcon", exe); write(all, r, L"Publisher", L"Siafu"); write(all, r, L"URLInfoAbout", W(PRODUCT.site)); write(all, r, L"HelpLink", W(PRODUCT.site)); write(all, r, L"InstallDate", day); write(all, r, L"EstimatedSize", (DWORD)(work::weight() / 1024)); write(all, r, L"NoModify", 1ul); write(all, r, L"NoRepair", 1ul);
-        const W data = own_data(); make_dirs(data); static const char* const CODE[] = {"ru", "uk", "en"}; save(data + L"\\language", CODE[lang], 2);  // язык, который выбрали здесь, программа подхватит при первом запуске
+        const W data = own_data(); make_dirs(data); static const char* const CODE[] = {"ru", "uk", "en"}; if (PRODUCT.many && lang == work::windows_language()) DeleteFileW(data + L"\\language"); else save(data + L"\\language", CODE[lang], 2);  // язык, который выбрали здесь, программа подхватит при первом запуске
         if (!work::probe) SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
         at(.98f, "Прибираю за собой"); wipe(stage); if (!listed) return fail("Windows не дала записать программу в список установленных.");
         at(1); turn(work::DONE); return true;
@@ -288,6 +298,7 @@ static DWORD WINAPI remove_all(void*) {
     else {
         at(.1f, "Убираю"); const int stuck = take_files(folder, .1f, .7f);
         for (const bool all : {false, true}) { W at_; if (read(all, record(), L"InstallLocation", at_) && same(at_, folder)) take_traces(all, folder); }
+        kinds(false, false, W());  // могла записаться и сама, из своих настроек
         if (dropSettings) { forget_variable(); wipe(W(L"\\\\?\\") + own_data()); }  // \\?\ для длинных путей
         if (!work::probe) SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
         said = stuck ? "Часть файлов занята другой программой, они остались в папке." : nullptr; at(1); turn(work::DONE);
@@ -305,19 +316,19 @@ void work::remove(const Found& f, bool settings) {
     if (f.all && !boss() && !probe) { const W args = ((((W(L"--go --lang ") + LANGS[lang]) + (settings ? L" --settings" : L"")) + L" --remove \"") + f.folder.s) + L"\""; if (raise_(args)) { later = setup_quit; } else { said = "Остановлено. Ничего не изменилось."; InterlockedExchange(&stage_, FAILED); } return; }
     gone = f; dropSettings = settings; start(remove_all);
 }
-bool work::raise(const Plan& p) { const W args = (((((((W(L"--go --lang ") + LANGS[p.lang]) + (p.all ? L" --all" : L"")) + (p.desktop ? L"" : L" --no-desktop")) + (p.start ? L"" : L" --no-start")) + (p.menu ? L"" : L" --no-menu")) + (p.autostart ? L" --autostart" : L"")) + L" --to \"" + p.folder.s) + L"\""; return raise_(args); }
+bool work::raise(const Plan& p) { const W args = ((((((((W(L"--go --lang ") + LANGS[p.lang]) + (p.all ? L" --all" : L"")) + (p.desktop ? L"" : L" --no-desktop")) + (p.start ? L"" : L" --no-start")) + (p.menu ? L"" : L" --no-menu")) + (p.kinds ? L"" : L" --no-kinds")) + (p.autostart ? L" --autostart" : L"")) + L" --to \"" + p.folder.s) + L"\""; return raise_(args); }
 bool work::boss() { static int known = -1; if (known < 0) { HANDLE t; TOKEN_ELEVATION e = {}; DWORD got; known = OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t) && GetTokenInformation(t, TokenElevation, &e, sizeof e, &got) && e.TokenIsElevated; } return known; }
 void work::open_app() { const W exe = (W(plan.folder.s) + L"\\") + PRODUCT.exe; if (boss()) ShellExecuteW(window, L"open", L"explorer.exe", (W(L"\"") + exe.s) + L"\"", nullptr, SW_SHOWNORMAL); else launch(exe, L""); }  // через Проводник программа открывается без наших прав
 void work::open_site() { ShellExecuteW(window, L"open", W(PRODUCT.site), nullptr, nullptr, SW_SHOWNORMAL); }
 void work::open_folder() { ShellExecuteW(window, L"open", W(plan.folder.s), nullptr, nullptr, SW_SHOWNORMAL); }
 
 // ---------- Командная строка ----------
-// /S тихо, /D=папка куда, --all для всех, --no-desktop --no-start --no-menu --autostart --lang ru, --remove папка
+// /S тихо, /D=папка куда, --all для всех, --no-desktop --no-start --no-menu --no-kinds --autostart --lang ru, --remove папка
 void work::read_line(const wchar_t* line, Start& s) {
     int n = 0; LPWSTR* a = CommandLineToArgvW(line, &n); s.plan.lang = -1;
     for (int i = 1; a && i < n; i++) {
         const auto is = [&](const wchar_t* k) { return same(a[i], k); };
-        if (is(L"/S") || is(L"--quiet")) s.quiet = true; else if (is(L"--go")) s.go = true; else if (is(L"--all")) s.plan.all = true; else if (is(L"--no-desktop")) s.plan.desktop = false; else if (is(L"--no-start")) s.plan.start = false; else if (is(L"--no-menu")) s.plan.menu = false; else if (is(L"--autostart")) s.plan.autostart = true; else if (is(L"--settings")) s.settings = true;
+        if (is(L"/S") || is(L"--quiet")) s.quiet = true; else if (is(L"--go")) s.go = true; else if (is(L"--all")) s.plan.all = true; else if (is(L"--no-desktop")) s.plan.desktop = false; else if (is(L"--no-start")) s.plan.start = false; else if (is(L"--no-menu")) s.plan.menu = false; else if (is(L"--no-kinds")) s.plan.kinds = false; else if (is(L"--autostart")) s.plan.autostart = true; else if (is(L"--settings")) s.settings = true;
         else if (is(L"--lang") && i + 1 < n) { i++; for (int k = 0; k < 3; k++) if (same(a[i], LANGS[k])) s.plan.lang = k; } else if (is(L"--to") && i + 1 < n) s.plan.folder = utf(a[++i]); else if (is(L"--remove") && i + 1 < n) { s.removing = true; s.plan.folder = utf(a[++i]); }
         else if (CompareStringOrdinal(a[i], min(3, lstrlenW(a[i])), L"/D=", 3, TRUE) == CSTR_EQUAL) { s.plan.folder = utf(a[i] + 3); for (int k = i + 1; k < n; k++) s.plan.folder.add(' ').add(utf(a[k]).s); break; }
     }
@@ -330,7 +341,7 @@ int work::quiet(const Start& s) {
     else {
         if (empty()) return 2;
         Plan p = s.plan; if (!p.folder.n) { if (f.there) { p.folder = f.folder; p.all = f.all; } else folder_for(p.all, p.folder); } if (p.lang < 0) p.lang = windows_language();
-        if (f.there || f.old) { p.desktop &= f.desktop; p.start &= f.start; p.menu &= f.menu; p.autostart |= f.autostart; }  // тихое обновление оставляет всё, как настроил человек
+        if (f.there || f.old) { p.desktop &= f.desktop; p.start &= f.start; p.menu &= f.menu; p.kinds &= f.kinds; p.autostart |= f.autostart; }  // тихое обновление оставляет всё, как настроил человек
         if (p.all && !boss() && !probe) return ERROR_ELEVATION_REQUIRED;
         install(p);
     }

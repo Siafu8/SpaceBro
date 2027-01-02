@@ -19,13 +19,15 @@ struct Product {
     struct { u32 back, side, card, card2, edge, text, muted, quiet, accent, ink, good, bad; } look;
     void (*art)(Rect r, float done, float now, int page);
     const char *oldKey, *oldRemover;  // прежний установщик NSIS: его раздел в реестре и его программа удаления. Её и запускаем
+    const char* kinds = nullptr;     // какие файлы она открывает, через пробел: попадёт в «Открыть с помощью». Программу по умолчанию человек выбирает сам
+    bool many = false;               // программа знает больше языков, чем установщик: язык передаю, только если его выбрали руками
 };
 extern const Product PRODUCT;
 
 // Вся работа с Windows. Окно только показывает.
 namespace work {
-struct Plan { Path folder; bool all = false, desktop = true, start = true, menu = true, autostart = false; int lang = EN; };
-struct Found { bool there = false, old = false, all = false, desktop = false, start = false, menu = false, autostart = false; Str<40> version; Path folder; };
+struct Plan { Path folder; bool all = false, desktop = true, start = true, menu = true, autostart = false, kinds = true; int lang = EN; };
+struct Found { bool there = false, old = false, all = false, desktop = false, start = false, menu = false, autostart = false, kinds = false; Str<40> version; Path folder; };
 enum Stage { REST, OPEN_APP, WORKING, DONE, FAILED };
 void begin();                          // найти груз в конце своего файла
 bool empty();                          // груза нет: это копия для удаления

@@ -12,7 +12,7 @@ static Input in; static bool click; static float w, h, born; static u64 freeRoom
 static const Say WORDS[] = {
     {"Папка", "Папка", "Folder"}, {"Изменить", "Змінити", "Change"}, {"Займёт %", "Займе %", "Takes %"}, {"на диске % свободно #", "на диску % вільно #", "# free on drive %"}, {"Не хватит места: нужно %", "Бракує місця: потрібно %", "Not enough space: % needed"},
     {"Только для меня", "Тільки для мене", "Just for me"}, {"Для всех на этом ПК", "Для всіх на цьому ПК", "For everyone on this PC"}, {"Права администратора не нужны", "Права адміністратора не потрібні", "No administrator rights needed"}, {"Windows спросит права администратора", "Windows запитає права адміністратора", "Windows will ask for administrator rights"},
-    {"Ярлык на рабочем столе", "Ярлик на робочому столі", "Desktop shortcut"}, {"Ярлык в меню «Пуск»", "Ярлик у меню «Пуск»", "Start menu shortcut"}, {"Запускать вместе с Windows", "Запускати разом із Windows", "Start with Windows"},
+    {"Ярлык на рабочем столе", "Ярлик на робочому столі", "Desktop shortcut"}, {"Ярлык в меню «Пуск»", "Ярлик у меню «Пуск»", "Start menu shortcut"}, {"Показывать в «Открыть с помощью»", "Показувати у «Відкрити за допомогою»", "Show in “Open with”"}, {"Есть в «Открыть с помощью»", "Є у «Відкрити за допомогою»", "Listed in “Open with”"}, {"Запускать вместе с Windows", "Запускати разом із Windows", "Start with Windows"},
     {"Установить", "Встановити", "Install"}, {"Обновить до %", "Оновити до %", "Update to %"}, {"Поставить заново", "Поставити наново", "Reinstall"}, {"Удалить", "Видалити", "Uninstall"}, {"Сейчас стоит %", "Зараз стоїть %", "Version % is installed"},
     {"Ставлю", "Ставлю", "Installing"}, {"Убираю", "Прибираю", "Removing"}, {"Готово", "Готово", "Done"}, {"Открыть %", "Відкрити %", "Open %"}, {"Закрыть", "Закрити", "Close"}, {"Отмена", "Скасувати", "Cancel"}, {"Ещё раз", "Ще раз", "Try again"}, {"Открыть папку", "Відкрити папку", "Open folder"},
     {"Не вышло", "Не вийшло", "It did not work"}, {"Убрать %?", "Прибрати %?", "Remove %?"}, {"Убрать", "Прибрати", "Remove"},
@@ -105,6 +105,7 @@ static void choice(Rect r) {
     y += 56; if (tight) put(with("Не хватит места: нужно %", work::human(work::weight()).s).s, r.x, y, 12.5f, 600, C.bad, LEFT, r.w); else { Str<400> s = with("Займёт %", work::human(work::weight()).s); const char disk[] = {plan.folder.s[0], 0}; if (freeRoom) { s.add(", "); for (const char* p = T("на диске % свободно #"); *p; p++) if (*p == '%') s.add(disk); else if (*p == '#') s.add(work::human(freeRoom).s); else s.add(*p); } put(s.s, r.x, y, 12.5f, 500, C.quiet, LEFT, r.w); }
     y += 22; const char* const WHO[] = {T("Только для меня"), T("Для всех на этом ПК")}; const int who = segments({r.x, y, r.w, 38}, WHO, 2, plan.all, 2); if (who != plan.all) { Path was, now; work::folder_for(plan.all, was); work::folder_for(who, now); if (was == plan.folder || (!who && closedDoor)) plan.folder = now; plan.all = who; repaint = true; }
     y += 52; check(r.x, y, r.w, T("Ярлык на рабочем столе"), plan.desktop, 3); check(r.x, y, r.w, T("Ярлык в меню «Пуск»"), plan.start, 4); if (*PRODUCT.folders.ru) check(r.x, y, r.w, menu_words().s, plan.menu, 5);
+    if (PRODUCT.kinds) check(r.x, y, r.w, T("Показывать в «Открыть с помощью»"), plan.kinds, 18);
     if (PRODUCT.autostart) check(r.x, y, r.w, T("Запускать вместе с Windows"), plan.autostart, 6);
     const char* yes = !had ? T("Установить") : nullptr; Str<400> label = yes ? Str<400>(yes) : same_ ? Str<400>(T("Поставить заново")) : with("Обновить до %", PRODUCT.version); const float yw = wide(label.s, 168) + (guard ? 20.f : 0), by = r.y + r.h - 46;
     if (button({r.x, by, yw, 46}, label.s, true, 7, !tight, guard) || (!tight && in.key == KEY_ENTER && !(byKeys && focus >= 0))) launch();
@@ -128,7 +129,7 @@ static void finish(Rect r) {
     else {  // что именно сделано и как потом убрать
         put(T("Программа лежит здесь:"), r.x, y, 14, 500, C.muted); middle_cut(shown.n ? shown.s : plan.folder.s, r.x, y + 22, 14, r.w, C.text); y += 58; int i = 0;
         const auto line = [&](bool on, const char* s) { if (!on) return; const float t = calm ? 1 : ease((in.now - born) * 4 - (float)++i * .35f); if (t < 1) repaint = true; tick(r.x + 7, y - 1, 4.6f, faint(C.accent, t)); put(s, r.x + 26, y, 13.5f, 500, faint(C.text, t), LEFT, r.w - 26); y += 27; };
-        line(plan.desktop, T("Ярлык на рабочем столе")); line(plan.start, T("Ярлык в меню «Пуск»")); line(*PRODUCT.folders.ru && plan.menu, menu_words().s); line(PRODUCT.autostart && plan.autostart, T("Запускается вместе с Windows"));
+        line(plan.desktop, T("Ярлык на рабочем столе")); line(plan.start, T("Ярлык в меню «Пуск»")); line(*PRODUCT.folders.ru && plan.menu, menu_words().s); line(PRODUCT.kinds && plan.kinds, T("Есть в «Открыть с помощью»")); line(PRODUCT.autostart && plan.autostart, T("Запускается вместе с Windows"));
         wrap(T("Убрать можно в «Параметрах» Windows, раздел «Приложения»."), r.x, r.y + r.h - 78, r.w, 12.5f, C.quiet, 2);
     }
     const float by = r.y + r.h - 46; const Str<400> open_ = with("Открыть %", PRODUCT.id); const char *yes = page == BAD ? T("Ещё раз") : gone_ ? T("Закрыть") : open_.s; const float yw = wide(yes, 168);
@@ -156,7 +157,7 @@ void app_init() {
     if (start_.plan.lang >= 0) lang = plan.lang = start_.plan.lang;
     if (start_.removing) { work::look(found, start_.plan.folder.s); if (!found.there) found.folder = start_.plan.folder; removing = true; page = REMOVE; if (start_.go) { work::remove(found, start_.settings); page = RUN; } return; }
     work::look(found); if (start_.go) { plan = start_.plan; plan.lang = lang; work::install(plan); page = RUN; return; }
-    if (found.there) { plan.folder = found.folder; plan.all = found.all; plan.desktop = found.desktop; plan.start = found.start; plan.menu = found.menu; plan.autostart = found.autostart; } else { work::folder_for(false, plan.folder); if (found.old) plan.autostart = found.autostart; }
+    if (found.there) { plan.folder = found.folder; plan.all = found.all; plan.desktop = found.desktop; plan.start = found.start; plan.menu = found.menu; plan.kinds = found.kinds; plan.autostart = found.autostart; } else { work::folder_for(false, plan.folder); if (found.old) plan.autostart = found.autostart; }
 }
 void app_frame(const Input& input, float width_, float height_) {
     in = input; w = width_; h = height_; click = in.released && !in.twice; order = 0; if (in.twice && in.released) click = true;
