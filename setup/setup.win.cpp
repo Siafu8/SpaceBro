@@ -138,8 +138,8 @@ static void turn(work::Stage s) { InterlockedExchange(&stage_, s); wake(); }
 static bool fail(const char* why) { said = why; turn(work::FAILED); return false; }
 static void wipe(const W& dir, int depth = 0) {  // только своя временная папка, по ссылкам не хожу
     if (!plain_dir(dir) || depth > 30) return;
-    WIN32_FIND_DATAW f; const HANDLE h = FindFirstFileW(dir + L"\\*", &f); if (h != INVALID_HANDLE_VALUE) { do { if (!lstrcmpW(f.cFileName, L".") || !lstrcmpW(f.cFileName, L"..")) continue; const W p = (dir + L"\\") + f.cFileName; if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY && !(f.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) wipe(p, depth + 1); else if (!DeleteFileW(p)) RemoveDirectoryW(p); } while (FindNextFileW(h, &f)); FindClose(h); }
-    RemoveDirectoryW(dir);
+    WIN32_FIND_DATAW f; const HANDLE h = FindFirstFileW(dir + L"\\*", &f); if (h != INVALID_HANDLE_VALUE) { do { if (!lstrcmpW(f.cFileName, L".") || !lstrcmpW(f.cFileName, L"..")) continue; const W p = (dir + L"\\") + f.cFileName; if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY && !(f.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) { wipe(p, depth + 1); continue; } if (f.dwFileAttributes & FILE_ATTRIBUTE_READONLY && !(f.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) SetFileAttributesW(p, FILE_ATTRIBUTE_NORMAL); if (!DeleteFileW(p)) RemoveDirectoryW(p); } while (FindNextFileW(h, &f)); FindClose(h); }
+    if (!RemoveDirectoryW(dir)) { SetFileAttributesW(dir, FILE_ATTRIBUTE_NORMAL); RemoveDirectoryW(dir); }
 }
 static bool make_dirs(const W& path) { W p = path; for (int i = 3; p.s[i]; i++) if (p.s[i] == L'\\') { p.s[i] = 0; CreateDirectoryW(p, nullptr); p.s[i] = L'\\'; } return CreateDirectoryW(p, nullptr) || GetLastError() == ERROR_ALREADY_EXISTS; }
 static void folders_for(const W& file) { make_dirs(up(file)); }
@@ -217,18 +217,34 @@ static void menus(bool all, bool on, const W& exe) {
         write(all, key, L"", W(PRODUCT.folders.now())); write(all, key, L"Icon", (W(L"\"") + exe.s) + L"\",0"); write(all, key + L"\\command", L"", ((W(L"\"") + exe.s) + L"\" \"") + (i == 2 ? L"%V\"" : L"%1\""));
     }
 }
-static bool drop_old(const W& remover, const W& folder, const wchar_t* spare) {  // прежняя программа удаления сама убирает свои файлы и ярлыки, данные она не трогает
+static bool drop_old(const W& remover, const W& folder, const wchar_t* spare) {  // прежняя программа удаления сама убирает свои файлы и ярлыки. Ключи те же, с какими её зовёт свой установщик: --updated значит «данные человека не трогать»
     if (!wait_closed((folder + L"\\") + PRODUCT.exe)) return false;
-    W line = ((W(L"\"") + remover.s) + L"\" /S /currentuser _?=") + folder.s; STARTUPINFOW s = {}; s.cb = sizeof s; PROCESS_INFORMATION p; if (!CreateProcessW(remover, line.s, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, spare, &s, &p)) return true;
+    W line = ((W(L"\"") + remover.s) + L"\" /S /KEEP_APP_DATA /currentuser --updated _?=") + folder.s; STARTUPINFOW s = {}; s.cb = sizeof s; PROCESS_INFORMATION p; if (!CreateProcessW(remover, line.s, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, spare, &s, &p)) return true;
     WaitForSingleObject(p.hProcess, 60000); CloseHandle(p.hThread); CloseHandle(p.hProcess); DeleteFileW(remover); RemoveDirectoryW(folder); return true;
+}
+static int take_files(const W& folder, float from, float span) {  // только файлы из списка. Сколько не поддалось
+    Files names = {}; read_list(folder, names); int stuck = 0;
+    for (int i = 0; i < names.n; i++) { const W p = (folder + L"\\") + names.name[i].s; if (!solid(folder, names.name[i])) continue; for (int k = 0; k < 15 && there(p) && !DeleteFileW(p); k++) { SetFileAttributesW(p, FILE_ATTRIBUTE_NORMAL); Sleep(k ? 100 : 0); } if (there(p)) stuck++; if (span > 0) at(from + span * (float)(i + 1) / (float)max(1, names.n)); }
+    for (int i = 0; i < names.n; i++) prune_dirs(folder, names.name[i]);
+    if (!stuck) DeleteFileW(folder + L"\\setup.list");
+    names.clear(); RemoveDirectoryW(folder); return stuck;  // папка уйдёт, только если пуста
+}
+static void take_traces(bool all, const W& folder) {  // запись в Windows, меню папок, автозапуск и ярлыки
+    wipe_key(all, record()); menus(all, false, W()); wipe_value(all, RUN_KEY, run_name()); wipe_key(all, W(L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + PRODUCT.exe); drop_shortcut(desk(all), folder); drop_shortcut(menu_(all), folder);
+}
+static void forget_variable() {  // переменная ведёт в стёртую папку: без неё та программа вернётся к обычному месту
+    W v; const W data = own_data(); const int n = data.n(); if (!PRODUCT.points || !read(false, W(L"Environment"), W(PRODUCT.points), v) || v.n() <= n || CompareStringOrdinal(v, n, data, n, TRUE) != CSTR_EQUAL || v.s[n] != L'\\') return;
+    wipe_value(false, W(L"Environment"), W(PRODUCT.points)); if (!work::probe) SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"Environment", SMTO_ABORTIFHUNG, 1000, nullptr);
 }
 static DWORD WINAPI install_all(void*) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); W oldAt, oldRemover, oldVersion; const bool old_ = old_one(oldAt, oldRemover, oldVersion);
-    const W folder(plan.folder.s), stage = folder + (old_ && same(oldAt, folder) ? L".siafu-setup" : L"\\.siafu-setup"), fresh = stage + L"\\new", old = stage + L"\\old", exe = (folder + L"\\") + PRODUCT.exe; Files names = {}, before = {}; W key;
+    const W folder(plan.folder.s), stage = folder + (old_ && same(oldAt, folder) ? L".siafu-setup" : L"\\.siafu-setup"), fresh = stage + L"\\new", old = stage + L"\\old", exe = (folder + L"\\") + PRODUCT.exe; Files names = {}, before = {};
+    W was[2]; for (const bool all : {false, true}) if (read(all, record(), L"InstallLocation", was[all]) && !there(was[all] + L"\\setup.list")) was[all] = W();  // где программа стояла до этого
     const auto run = [&]() -> bool {
         at(.01f, "Готовлю место"); if (!tail) return fail("Файл установщика повреждён. Скачай его ещё раз.");
         if (folder.n() < 4 || folder.s[1] != L':' || !make_dirs(folder)) return fail("В эту папку нельзя записать. Выбери другую.");
-        if (!wait_closed(exe)) return fail("Остановлено. Ничего не изменилось.");
+        if (!wait_closed(exe) || (old_ && !wait_closed((oldAt + L"\\") + PRODUCT.exe))) return fail("Остановлено. Ничего не изменилось.");
+        for (const W& w : was) if (w.s[0] && !same(w, folder) && !wait_closed((w + L"\\") + PRODUCT.exe)) return fail("Остановлено. Ничего не изменилось.");
         wipe(stage); if (!CreateDirectoryW(stage, nullptr) || !CreateDirectoryW(fresh, nullptr) || !CreateDirectoryW(old, nullptr)) return fail("В эту папку нельзя записать. Выбери другую.");
         SetFileAttributesW(stage, FILE_ATTRIBUTE_HIDDEN); ULARGE_INTEGER left; if (GetDiskFreeSpaceExW(folder, &left, nullptr, nullptr) && left.QuadPart < work::weight() + (8u << 20)) return fail("На диске не хватило места. Прежняя версия не тронута.");
         if (!unpack(fresh, names)) { const DWORD e = GetLastError(); return fail(e == ERROR_DISK_FULL || e == ERROR_HANDLE_DISK_FULL ? "На диске не хватило места. Прежняя версия не тронута." : "Файл установщика повреждён. Скачай его ещё раз."); }
@@ -250,6 +266,7 @@ static DWORD WINAPI install_all(void*) {
         }
         for (int i = 0; i < before.n; i++) { bool keep = false; for (int k = 0; k < names.n && !keep; k++) keep = same(before.name[i], names.name[k]); if (!keep && solid(folder, before.name[i])) { DeleteFileW((folder + L"\\") + before.name[i].s); prune_dirs(folder, before.name[i]); } }  // от прежней версии ничего лишнего
         at(.95f, "Добавляю ярлыки"); const bool all = plan.all; lang = plan.lang;
+        for (const bool a : {false, true}) if (was[a].s[0] && (a != all || !same(was[a], folder))) { const bool moved_ = !same(was[a], folder); if (moved_ && take_files(was[a], 0, 0)) continue; take_traces(a, was[a]); }  // переехала в другую папку или из «для меня» в «для всех»: прежняя не остаётся второй копией
         if (plan.desktop) shortcut(desk(all), exe, folder); else drop_shortcut(desk(all), folder);
         if (plan.start) shortcut(menu_(all), exe, folder); else drop_shortcut(menu_(all), folder);
         if (*PRODUCT.folders.ru) menus(all, plan.menu, exe);
@@ -266,20 +283,16 @@ static DWORD WINAPI install_all(void*) {
     names.clear(); before.clear(); CoUninitialize(); return 0;
 }
 static DWORD WINAPI remove_all(void*) {
-    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); const W folder(gone.folder.s), exe = (folder + L"\\") + PRODUCT.exe; Files names = {}; at(.05f, "Готовлю место");
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); const W folder(gone.folder.s), exe = (folder + L"\\") + PRODUCT.exe; at(.05f, "Готовлю место");
     if (!wait_closed(exe)) fail("Остановлено. Ничего не изменилось.");
     else {
-        read_list(folder, names); at(.1f, "Убираю"); int stuck = 0;
-        for (int i = 0; i < names.n; i++) { const W p = (folder + L"\\") + names.name[i].s; if (!solid(folder, names.name[i])) continue; for (int k = 0; k < 15 && there(p) && !DeleteFileW(p); k++) { SetFileAttributesW(p, FILE_ATTRIBUTE_NORMAL); Sleep(k ? 100 : 0); } if (there(p)) stuck++; at(.1f + .7f * (float)(i + 1) / (float)max(1, names.n)); }
-        for (int i = 0; i < names.n; i++) prune_dirs(folder, names.name[i]);
-        for (const bool all : {false, true}) { W at_; if (!read(all, record(), L"InstallLocation", at_) || !same(at_, folder)) continue; wipe_key(all, record()); menus(all, false, exe); wipe_value(all, RUN_KEY, run_name()); wipe_key(all, W(L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\") + PRODUCT.exe); drop_shortcut(desk(all), folder); drop_shortcut(menu_(all), folder); }
-        if (!stuck) DeleteFileW(folder + L"\\setup.list");
-        RemoveDirectoryW(folder);  // уйдёт, только если пуста
-        if (dropSettings) wipe(own_data());
+        at(.1f, "Убираю"); const int stuck = take_files(folder, .1f, .7f);
+        for (const bool all : {false, true}) { W at_; if (read(all, record(), L"InstallLocation", at_) && same(at_, folder)) take_traces(all, folder); }
+        if (dropSettings) { forget_variable(); wipe(W(L"\\\\?\\") + own_data()); }  // \\?\ для длинных путей
         if (!work::probe) SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
         said = stuck ? "Часть файлов занята другой программой, они остались в папке." : nullptr; at(1); turn(work::DONE);
     }
-    names.clear(); CoUninitialize(); return 0;
+    CoUninitialize(); return 0;
 }
 static void start(LPTHREAD_START_ROUTINE what) { if (worker) CloseHandle(worker); InterlockedExchange(&stage_, work::WORKING); InterlockedExchange(&part, 0); said = nullptr; worker = CreateThread(nullptr, 4 << 20, what, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr); if (!worker) InterlockedExchange(&stage_, work::FAILED); }
 void work::install(const Plan& p) { plan = p; start(install_all); }
@@ -317,6 +330,7 @@ int work::quiet(const Start& s) {
     else {
         if (empty()) return 2;
         Plan p = s.plan; if (!p.folder.n) { if (f.there) { p.folder = f.folder; p.all = f.all; } else folder_for(p.all, p.folder); } if (p.lang < 0) p.lang = windows_language();
+        if (f.there || f.old) { p.desktop &= f.desktop; p.start &= f.start; p.menu &= f.menu; p.autostart |= f.autostart; }  // тихое обновление оставляет всё, как настроил человек
         if (p.all && !boss() && !probe) return ERROR_ELEVATION_REQUIRED;
         install(p);
     }

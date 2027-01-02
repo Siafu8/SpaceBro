@@ -104,7 +104,7 @@ bash test/run.sh
 bash setup/test/run.sh
 ```
 
-14342 checks in about a minute.
+14382 checks in about a minute.
 
 | What is checked | Checks |
 |---|---|
@@ -112,7 +112,7 @@ bash setup/test/run.sh
 | The window: random clicks at 760 to 2200 pixels wide, texts in three languages | 2059 |
 | A real drive, but only the test's own temporary folder: long paths, Japanese names, links, locked files, the Recycle Bin, administrator rights | 1106 |
 | The finished exe: planted libraries, broken settings, odd launches | 86 |
-| The installer: update, rollback when a file is busy, damaged download, planted links, clean removal | 3106 |
+| The installer: update, rollback when a file is busy, damaged download, planted links, clean removal | 3146 |
 
 ## How it is built
 

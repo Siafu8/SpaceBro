@@ -12,9 +12,10 @@ struct Product {
     const char* quit;                // с чем запустить программу, чтобы она закрылась сама. nullptr: хватит просьбы окну
     const char *site, *appId;
     Say about, folders;              // о программе. Пункт в меню папок, пустой: не нужен
-    Say bye, drop;                   // что скажет страница удаления и что сотрёт её галочка
+    Say bye, drop, dropNote;         // что скажет страница удаления, что сотрёт её галочка и что будет потом
     bool autostart; const char* autoArgs;
     bool roaming; const char* data;  // папка настроек
+    const char* points;              // переменная человека, которая может вести внутрь этой папки: уходит вместе с ней
     struct { u32 back, side, card, card2, edge, text, muted, quiet, accent, ink, good, bad; } look;
     void (*art)(Rect r, float done, float now, int page);
     const char *oldKey, *oldRemover;  // прежний установщик NSIS: его раздел в реестре и его программа удаления. Её и запускаем

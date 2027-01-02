@@ -28,6 +28,7 @@ static void walk(const std::wstring& root, const std::wstring& in, std::vector<s
 struct Job { std::vector<BYTE> plain, packed; bool ok = false; };
 static DWORD WINAPI press(void* p) {
     Job& j = *(Job*)p; COMPRESSOR_HANDLE c = nullptr; if (!CreateCompressor(COMPRESS_ALGORITHM_LZMS, nullptr, &c)) return 1;
+    DWORD whole = BLOCK; SetCompressorInformation(c, COMPRESS_INFORMATION_CLASS_BLOCK_SIZE, &whole, sizeof whole);  // без этого LZMS режет на куски по мегабайту и сжимает заметно хуже
     j.packed.resize(j.plain.size() + (1 << 20)); SIZE_T got = 0; j.ok = Compress(c, j.plain.data(), j.plain.size(), j.packed.data(), j.packed.size(), &got); j.packed.resize(got); CloseCompressor(c); return 0;
 }
 int wmain(int argc, wchar_t** argv) {

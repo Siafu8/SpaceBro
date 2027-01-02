@@ -30,8 +30,8 @@ const Product PRODUCT = {
     "SpaceBro", PRODUCT_VERSION, "SpaceBro.exe", nullptr, "https://github.com/Siafu8/SpaceBro", nullptr,
     {"Карта диска: видно, что занимает место, и можно сразу убрать лишнее.", "Карта диска: видно, що займає місце, і можна одразу прибрати зайве.", "A map of your drive: see what takes the space and clean it up right there."},
     {"Открыть в SpaceBro", "Відкрити в SpaceBro", "Open in SpaceBro"},
-    {"Программа уйдёт с компьютера. Твои файлы останутся на месте.", "Програма зникне з комп'ютера. Твої файли лишаться на місці.", "The app will leave this computer. Your files stay where they are."}, {"Удалить и настройки", "Видалити й налаштування", "Remove settings too"},
-    false, "", false, "SpaceBro",
+    {"Программа уйдёт с компьютера. Твои файлы останутся на месте.", "Програма зникне з комп'ютера. Твої файли лишаться на місці.", "The app will leave this computer. Your files stay where they are."}, {"Удалить и настройки", "Видалити й налаштування", "Remove settings too"}, {"", "", ""},
+    false, "", false, "SpaceBro", nullptr,
     {rgb(0x14171b), rgb(0x0e1114), rgb(0x20242a), rgb(0x2a2f37), rgb(0x3a414c), rgb(0xdfe3e9), rgb(0x98a1ae), rgb(0x79828f), rgb(0xf6c445), rgb(0x191304), rgb(0x5fd39a), rgb(0xe5584f)},
     art, nullptr, nullptr,
 };

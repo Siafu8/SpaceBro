@@ -136,7 +136,7 @@ static void finish(Rect r) {
     if (!gone_ && button({r.x + yw + 10, by, wide(T("Закрыть"), 100), 46}, T("Закрыть"), false, 13)) later = [] { app_close(); work::rest(); };
 }
 static void farewell(Rect r) {
-    float y = head(r, with("Убрать %?", PRODUCT.id).s); y = wrap(PRODUCT.bye.now(), r.x, y, r.w, 14, C.muted, 3) + 12; check(r.x, y, r.w, PRODUCT.drop.now(), settings_, 14);
+    float y = head(r, with("Убрать %?", PRODUCT.id).s); y = wrap(PRODUCT.bye.now(), r.x, y, r.w, 14, C.muted, 3) + 12; check(r.x, y, r.w, PRODUCT.drop.now(), settings_, 14); if (*PRODUCT.dropNote.ru) wrap(PRODUCT.dropNote.now(), r.x + 32, y + 9, r.w - 32, 12.5f, C.quiet, 2);
     const char *yes = T("Убрать"), *no = T("Отмена"); const float yw = wide(yes, 168), by = r.y + r.h - 46;
     if (button({r.x, by, yw, 46}, yes, true, 15, true, found.all && !work::boss())) { removing = true; work::remove(found, settings_); go(RUN); }
     if (button({r.x + yw + 10, by, wide(no, 100), 46}, no, false, 16) || in.key == KEY_ESC) { if (start_.removing) later = [] { app_close(); work::rest(); }; else go(CHOICE); }

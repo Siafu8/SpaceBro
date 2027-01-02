@@ -3,7 +3,7 @@
 #include "../../test/count.h"
 
 HWND window; int lang = RU; const char* const APP_TITLE = "test";
-const Product PRODUCT = {"SiafuSetupTest", "3.4", "App.exe", nullptr, "https://example.test", nullptr, {"о программе", "про програму", "about"}, {"Открыть тут", "Відкрити тут", "Open here"}, {}, {}, true, "--hidden", false, "SiafuSetupTest", {}, nullptr, "siafu-old-key", "Uninstall App.exe"};
+const Product PRODUCT = {"SiafuSetupTest", "3.4", "App.exe", nullptr, "https://example.test", nullptr, {"о программе", "про програму", "about"}, {"Открыть тут", "Відкрити тут", "Open here"}, {}, {}, {}, true, "--hidden", false, "SiafuSetupTest", "SIAFU_TEST_DIR", {}, nullptr, "siafu-old-key", "Uninstall App.exe"};
 typedef std::wstring S; typedef std::map<S, std::string> Tree;
 static S base, packer, app;
 
@@ -97,10 +97,25 @@ static void older() {  // стоит версия от прежнего уста
     // Чужая запись под тем же ключом: программа удаления с другим именем не запускается.
     write(false, W(key.c_str()), L"UninstallString", L"\"C:\\Windows\\System32\\notepad.exe\" /S"); write(false, W(key.c_str()), L"DisplayVersion", L"1"); work::Found f; work::look(f); CHECK(!f.old); wipe_key(false, W(key.c_str()));
 }
+static void moving() {  // программа переезжает: прежняя не остаётся второй копией
+    const S one = pack("moved", first()), a = base + L"\\Первая\\SiafuSetupTest", b = base + L"\\Вторая\\SiafuSetupTest"; use(one); work::Found f; auto p = plan_for(a); p.autostart = true; CHECK(put(p) == work::DONE); over(); write_all(a + L"\\моё.txt", "чужой файл");
+    p = plan_for(b); p.desktop = false; CHECK(put(p) == work::DONE); over(); CHECK(holds(tree(b), first())); const Tree left = tree(a); CHECK(left.size() == 1 && left.count(L"моё.txt")); work::look(f); CHECK(f.there && !f.all && !f.desktop && f.start && !f.autostart); CHECK(same(W(f.folder.s), W(b.c_str()))); CHECK(!there(desk(false)));
+    p = plan_for(b); p.all = true; CHECK(put(p) == work::DONE); over(); work::look(f); CHECK(f.there && f.all && f.desktop && f.start); CHECK(value(UNINSTALL.c_str(), L"DisplayName", false).empty()); CHECK(!there(menu_(false))); CHECK(holds(tree(b), first()));  // та же папка, но теперь для всех
+    p = plan_for(a); CHECK(put(p) == work::DONE); over(); work::look(f); CHECK(f.there && !f.all); CHECK(!there(W(b.c_str()))); CHECK(value(UNINSTALL.c_str(), L"DisplayName", true).empty()); CHECK(!there(desk(true)) && !there(menu_(true)));
+    // Тихое обновление ничего не включает и не выключает за человека.
+    p = plan_for(a); p.desktop = false; p.autostart = true; CHECK(put(p) == work::DONE); over(); work::Start s; work::read_line(L"setup /S", s); CHECK(work::quiet(s) == 0); over(); work::look(f); CHECK(f.there && !f.desktop && f.start && f.menu && f.autostart); CHECK(same(W(f.folder.s), W(a.c_str())));
+    work::read_line(L"setup /S --no-start", s); CHECK(work::quiet(s) == 0); over(); work::look(f); CHECK(f.there && !f.desktop && !f.start && f.autostart);
+    // Настройки: файл только для чтения, очень длинный путь, ссылка наружу. Переменная уходит, только если вела внутрь.
+    const S data = own_data().s; write_all(data + L"\\git\\object", "только чтение"); SetFileAttributesW((data + L"\\git\\object").c_str(), FILE_ATTRIBUTE_READONLY); S deep = L"\\\\?\\" + data; for (int i = 0; i < 6; i++) { deep += L"\\" + S(60, L'д'); CreateDirectoryW(deep.c_str(), nullptr); } CHECK(there(W(deep.c_str())));
+    const S other = base + L"\\чужие данные"; write_all(other + L"\\a.txt", "чужой"); CHECK(run(L"cmd /d /c mklink /J \"" + data + L"\\link\" \"" + other + L"\""));
+    write(false, W(L"Environment"), L"SIAFU_TEST_DIR", (data + L"\\profiles\\1").c_str()); work::remove(f, false); CHECK(finish() == work::DONE); over(); CHECK(there(own_data())); CHECK(!value(L"Environment", L"SIAFU_TEST_DIR", false).empty());
+    for (const S& to : {data + L"Другая\\1", data, other}) { write(false, W(L"Environment"), L"SIAFU_TEST_DIR", to.c_str()); forget_variable(); CHECK(!value(L"Environment", L"SIAFU_TEST_DIR", false).empty()); }
+    write(false, W(L"Environment"), L"SIAFU_TEST_DIR", (data + L"\\profiles\\1").c_str()); CHECK(put(plan_for(a)) == work::DONE); over(); work::look(f); work::remove(f, true); CHECK(finish() == work::DONE); over(); CHECK(!there(own_data())); CHECK(value(L"Environment", L"SIAFU_TEST_DIR", false).empty()); CHECK(there(W((other + L"\\a.txt").c_str()))); CHECK(there(W((a + L"\\моё.txt").c_str())));
+}
 int wmain(int argc, wchar_t** argv) {
     if (argc < 5) { printf("setup.test <временная папка> <сборщик> <пустышка> <часть>\n"); return 2; }
     base = argv[1]; packer = argv[2]; app = argv[3]; if (base.find(L"C:\\Temp\\siafu-setup-test-") != 0) { printf("проверка работает только в своей папке\n"); return 2; }
-    make_dirs(W(base.c_str())); const S probe = base + L"\\probe"; work::probe = probe.c_str(); make_dirs(W(probe.c_str())); const S part = argv[4]; CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); SetConsoleOutputCP(CP_UTF8); setvbuf(stdout, nullptr, _IOFBF, 1 << 16); group(part == L"install" ? "установка, обновление, откат, удаление" : part == L"damage" ? "испорченный установщик" : part == L"links" ? "ссылки и чужие ярлыки" : part == L"open" ? "программа открыта" : part == L"older" ? "прежний установщик" : "командная строка и пути");
-    if (part == L"install") installing(); else if (part == L"damage") damage(); else if (part == L"links") links(); else if (part == L"open") open_app(); else if (part == L"older") older(); else lines();
+    make_dirs(W(base.c_str())); const S probe = base + L"\\probe"; work::probe = probe.c_str(); make_dirs(W(probe.c_str())); const S part = argv[4]; CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); SetConsoleOutputCP(CP_UTF8); setvbuf(stdout, nullptr, _IOFBF, 1 << 16); group(part == L"install" ? "установка, обновление, откат, удаление" : part == L"damage" ? "испорченный установщик" : part == L"links" ? "ссылки и чужие ярлыки" : part == L"open" ? "программа открыта" : part == L"older" ? "прежний установщик" : part == L"moving" ? "переезд, тихое обновление, настройки" : "командная строка и пути");
+    if (part == L"install") installing(); else if (part == L"damage") damage(); else if (part == L"links") links(); else if (part == L"open") open_app(); else if (part == L"older") older(); else if (part == L"moving") moving(); else lines();
     RegDeleteTreeW(HKEY_CURRENT_USER, probe_key()); RegDeleteKeyW(HKEY_CURRENT_USER, probe_key()); return finish_tests();
 }
